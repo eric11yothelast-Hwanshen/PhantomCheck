@@ -3,6 +3,31 @@
 本專案遵循 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/) 格式，並採用語意化版本控制。
 This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses Semantic Versioning.
 
+## [5.5.0] - 2026-11-29
+
+- **Tag 比較**：[`v5.4.0...v5.5.0`](https://github.com/eric11yothelast-Hwanshen/PhantomCheck/compare/v5.4.0...v5.5.0)（`versionCode = 64`、`versionName = "5.5.0"`；桌面端 `desktopVersion = "0.10.0"`）
+- **發佈資產**：簽章 `app-release.apk`、`PhantomCheckDesktop-0.10.0-setup.exe`，並附 `.sha256` 校驗檔。
+
+### 修復
+- **#597 主動情報零推播修復**：App 每次啟動自動補回關注主題萃取與主動情報週期工作（`ExistingPeriodicWorkPolicy.UPDATE`），force-stop 後重新啟動 App 亦會自癒；相關性審查改三態 fail-open（AI 供應商逾時／非 JSON 回覆不再靜默吞掉全部主題），查詢錯誤改逐主題彙整寫入診斷，診斷面板新增「狀態摘要」列；關注清單補候選卡「不會被推播」說明、每卡上次查詢時間，以及總開關關閉時的警示卡。
+- **#598 桌面聊天跨端即時同步**：懸浮球與主視窗改共用單一 `DesktopChatState` 狀態來源（全桌面端僅一個 CHAT_* collector，兩邊同時開啟互不劫持）；手機會話新增／刪除／傳訊即時推播桌面（新增 `chat.sessions.changed`），桌面可刪除會話（新增 `chat.session.delete`）；新對話不再被誤併進第一個舊會話。
+- **#600 雙端潛在 bug 稽核**：七個對話寫入路徑依「使用者可見」判定補掛即時同步、零新增秒級輪詢、本批觸碰檔案零新增 `SimpleDateFormat`／`Regex` 反模式。
+
+### 新增
+- **#599 懸浮球 AI 對話補齊**：標題列改為「＋新對話／☰ 會話／開啟 PhantomCheck／✕」；新增會話抽屜（全量列表、選取即切換、刪除二次確認、斷線提示）；字級改跟隨程式設定的 `chatFontSize`；新訊息自動捲底；視窗幾何與拖曳吸附不變。
+
+### 變更
+- **行為變更（向後相容）**：新增 `chat.sessions.changed`／`chat.session.delete` 協定訊息（additive，`PROTOCOL_VERSION` 維持 2；舊版桌面端對未知類型優雅忽略）。
+
+### English
+- **Tag Compare**: [`v5.4.0...v5.5.0`](https://github.com/eric11yothelast-Hwanshen/PhantomCheck/compare/v5.4.0...v5.5.0) (`versionCode = 64`, `versionName = "5.5.0"`; Desktop `desktopVersion = "0.10.0"`)
+- **Release Assets**: signed `app-release.apk`, `PhantomCheckDesktop-0.10.0-setup.exe`, plus `.sha256` checksums.
+- **Fixed (#597 proactive intel zero-push)**: every app launch now re-schedules the watch-topic extraction and proactive intel periodic work (`ExistingPeriodicWorkPolicy.UPDATE`), so a force-stopped app self-heals after the next launch; the relevance judge is now three-state and fail-open (upstream timeouts or non-JSON replies no longer silently drop every topic), per-topic query errors are aggregated into diagnostics, and the diagnostics panel adds a status-summary row; the watch-topic list now explains that candidate topics are not pushed, shows each topic's last query time, and warns when the master switch is off.
+- **Fixed (#598 cross-device chat sync)**: the floating orb and the main window now share a single `DesktopChatState` source of truth (one CHAT_* collector for the whole desktop, so the two windows no longer hijack each other); phone-side session create/delete/activity is pushed to the desktop in real time (new `chat.sessions.changed`), and the desktop can delete a session (new `chat.session.delete`); new conversations are no longer merged into the first existing session.
+- **Fixed (#600 dual-end audit)**: seven message-write paths were classified as user-visible and wired to live sync, with zero new per-second polling and no new `SimpleDateFormat`/`Regex` anti-patterns in the touched files.
+- **Added (#599 floating assistant chat)**: the title bar is now "+ New Chat / ☰ Sessions / Open PhantomCheck / ✕"; a session drawer lists every session with one-tap switching, two-step delete confirmation and an offline hint; text size follows the app's `chatFontSize` setting; new messages auto-scroll to the bottom; window geometry and drag/snap behavior are unchanged.
+- **Changed (behavior, additive)**: added `chat.sessions.changed` / `chat.session.delete` protocol messages (additive, `PROTOCOL_VERSION` stays 2; older desktop builds ignore unknown types gracefully).
+
 ## [5.4.0] - 2026-11-28
 
 - **Tag 比較**：[`v5.3.0...v5.4.0`](https://github.com/eric11yothelast-Hwanshen/PhantomCheck/compare/v5.3.0...v5.4.0)（`versionCode = 63`、`versionName = "5.4.0"`；桌面端維持 `desktopVersion = "0.9.0"`）
