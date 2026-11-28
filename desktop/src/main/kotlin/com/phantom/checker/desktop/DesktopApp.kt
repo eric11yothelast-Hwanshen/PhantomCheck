@@ -338,12 +338,22 @@ fun DesktopApp(
         }
     }
 
-    var chatSessions by remember { mutableStateOf<List<ChatSessionSummaryDto>>(emptyList()) }
-    var chatSessionId by remember { mutableLongStateOf(0L) }
-    var chatBubbles by remember { mutableStateOf<List<ChatBubbleDto>>(emptyList()) }
+    // #598 聊天狀態改由 DesktopChatState 單例持有（全桌面端唯一真實來源，主視窗與懸浮球共用）
+    val chatSessions by DesktopChatState.sessions.collectAsState()
+    val chatSessionId by DesktopChatState.sessionId.collectAsState()
+    val chatBubbles by DesktopChatState.bubbles.collectAsState()
+    val chatSending by DesktopChatState.sending.collectAsState()
     var chatInput by remember { mutableStateOf("") }
-    var chatSending by remember { mutableStateOf(false) }
-    var chatTimeoutJob by remember { mutableStateOf<Job?>(null) }
+
+    // holder 的一次性錯誤回饋（逾時／斷線／手機端錯誤碼）沿用既有 actionFeedback 呈現
+    LaunchedEffect(Unit) {
+        DesktopChatState.lastErrorFeedback.collect { msg ->
+            if (msg != null) {
+                actionFeedback = msg
+                DesktopChatState.clearFeedback()
+            }
+        }
+    }
 
     var whitelistRules by remember { mutableStateOf<List<RuleItemDto>>(emptyList()) }
     var newRuleSender by remember { mutableStateOf("") }
@@ -455,7 +465,7 @@ fun DesktopApp(
         delay(120L)
         server.sendCommand(LinkMsgType.CHAT_SESSIONS_LIST, reqId(), emptyMap<String, String>())
         delay(120L)
-        server.sendCommand(LinkMsgType.CHAT_HISTORY, reqId(), ChatHistoryReq(chatSessionId))
+        DesktopChatState.requestHistory(chatSessionId)
         delay(120L)
         server.sendCommand(LinkMsgType.WHITELIST_LIST, reqId(), emptyMap<String, String>())
         delay(120L)
@@ -472,21 +482,7 @@ fun DesktopApp(
         val msg = rawText.trim()
         if (msg.isBlank() || chatSending) return
         scope.launch {
-            val sent = sendOrNotify(LinkMsgType.CHAT_SEND, ChatSendReq(text = msg, sessionId = chatSessionId))
-            if (sent) {
-                chatInput = ""
-                chatSending = true
-                val nowTs = System.currentTimeMillis()
-                chatBubbles = chatBubbles + ChatBubbleDto(nowTs, "user", msg, nowTs)
-                chatTimeoutJob?.cancel()
-                chatTimeoutJob = scope.launch {
-                    delay(130_000L)
-                    if (chatSending) {
-                        chatSending = false
-                        actionFeedback = DesktopStrings.chatTimeoutError
-                    }
-                }
-            }
+            if (DesktopChatState.send(msg)) chatInput = ""
         }
     }
 
@@ -522,9 +518,7 @@ fun DesktopApp(
             refreshAllOnConnect()
         } else {
             if (chatSending) {
-                chatTimeoutJob?.cancel()
-                chatTimeoutJob = null
-                chatSending = false
+                DesktopChatState.abortPendingReply(showTimeoutFeedback = true)
                 actionFeedback = DesktopStrings.chatTimeoutError
             }
             if (deepAnalyzingMsgId > 0L) {
@@ -763,37 +757,7 @@ fun DesktopApp(
                         )
                     }
                 }
-                LinkMsgType.CHAT_SESSIONS_LIST_RES -> {
-                    val res = runCatching { gson.fromJson(env.payloadJson, ChatSessionsListRes::class.java) }.getOrNull() ?: return@collect
-                    chatSessions = res.sessions
-                }
-                LinkMsgType.CHAT_SESSION_NEW_RES -> {
-                    val res = runCatching { gson.fromJson(env.payloadJson, ChatSessionNewRes::class.java) }.getOrNull() ?: return@collect
-                    val created = res.session
-                    if (res.ok && created != null) {
-                        chatSessionId = created.id
-                        chatBubbles = emptyList()
-                        chatSessions = listOf(created) + chatSessions
-                    } else if (!res.ok) actionFeedback = res.errorMessage
-                }
-                LinkMsgType.CHAT_HISTORY_RES -> {
-                    val res = runCatching { gson.fromJson(env.payloadJson, ChatHistoryRes::class.java) }.getOrNull() ?: return@collect
-                    if (res.sessionId > 0L) chatSessionId = res.sessionId
-                    chatBubbles = res.messages.takeLast(MAX_CACHED_CHAT_BUBBLES)
-                }
-                LinkMsgType.CHAT_REPLY -> {
-                    chatTimeoutJob?.cancel()
-                    chatTimeoutJob = null
-                    chatSending = false
-                    val res = runCatching { gson.fromJson(env.payloadJson, ChatReplyRes::class.java) }.getOrNull() ?: return@collect
-                    if (res.sessionId > 0L) chatSessionId = res.sessionId
-                    if (res.ok) {
-                        chatBubbles = (chatBubbles + ChatBubbleDto(System.currentTimeMillis(), "assistant", res.content, System.currentTimeMillis()))
-                            .takeLast(MAX_CACHED_CHAT_BUBBLES)
-                    } else {
-                        actionFeedback = "${res.errorCode}: ${res.errorMessage}"
-                    }
-                }
+                // #598 CHAT_* 事件已統一由 DesktopChatState 單一 collector 處理（此處不得再消費，避免雙重套用）
                 LinkMsgType.QUICK_REPLY_SEND_RES -> {
                     val res = runCatching { gson.fromJson(env.payloadJson, QuickReplySendRes::class.java) }.getOrNull() ?: return@collect
                     actionFeedback = if (res.ok) DesktopStrings.replySent else "${res.errorCode}: ${res.errorMessage}"
@@ -878,9 +842,7 @@ fun DesktopApp(
                         when (err.errorMessage) {
                             LinkMsgType.MESSAGE_DEEP_ANALYZE -> deepAnalyzingMsgId = -1L
                             LinkMsgType.CHAT_SEND -> {
-                                chatTimeoutJob?.cancel()
-                                chatTimeoutJob = null
-                                chatSending = false
+                                DesktopChatState.abortPendingReply(showTimeoutFeedback = false)
                             }
                         }
                     }
@@ -1782,7 +1744,7 @@ fun DesktopApp(
                                             isWindowVisible = isWindowVisible,
                                             chatSessions = chatSessions,
                                             chatSessionId = chatSessionId,
-                                            onSelectSession = { chatSessionId = it },
+                                            onSelectSession = { DesktopChatState.selectSession(it) },
                                             chatBubbles = chatBubbles,
                                             chatSending = chatSending,
                                             chatInput = chatInput,

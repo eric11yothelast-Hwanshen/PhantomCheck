@@ -571,6 +571,8 @@ fun ChatAssistantTab(
                     )
                 }
                 currentSessionId = createdId
+                // #598 B3 新會話建立即時推播（桌面會話列表秒級出現）
+                com.phantom.checker.service.DesktopLinkClient.notifyChatChanged("created", createdId)
                 createdId
             }
 
@@ -589,6 +591,8 @@ fun ChatAssistantTab(
                         db.chatDao().updateSessionTitle(sessionId, displayUserText.take(20))
                     }
                 }
+                // #598 B3 使用者訊息寫入後推播 activity（桌面正開同一會話時即時補齊）
+                com.phantom.checker.service.DesktopLinkClient.notifyChatChanged("activity", sessionId)
                 loadMessages(sessionId)
                 refreshSessionsOnly()
                 com.phantom.checker.util.GoalEngine.detectGoalCandidate(appCtx, displayUserText)?.let { cand ->
@@ -663,6 +667,7 @@ fun ChatAssistantTab(
                             )
                         )
                     }
+                    com.phantom.checker.service.DesktopLinkClient.notifyChatChanged("activity", sessionId)
                     loadMessages(sessionId)
                     return@launch
                 }
@@ -1936,6 +1941,8 @@ fun ChatAssistantTab(
                                 AppDatabaseHolder.db(appCtx).chatDao().deleteSessionWithMessages(target.id)
                                 PhantomPrefs.clearChatRagSessionCache(appCtx, target.id)
                             }
+                            // #598 B3 刪除會話即時推播（桌面列表秒級消失並正確 fallback）
+                            com.phantom.checker.service.DesktopLinkClient.notifyChatChanged("deleted", target.id)
                             if (currentSessionId == target.id) {
                                 currentSessionId = null
                                 messages = emptyList()
@@ -1984,6 +1991,8 @@ fun ChatAssistantTab(
                                     PhantomPrefs.clearChatRagSessionCache(appCtx, sid)
                                 }
                             }
+                            // #598 B3 清空全部會話即時推播（sessionId=0 代表列表整體變動）
+                            com.phantom.checker.service.DesktopLinkClient.notifyChatChanged("deleted", 0L)
                             if (!isViewingProactiveRoom) {
                                 currentSessionId = null
                                 messages = emptyList()

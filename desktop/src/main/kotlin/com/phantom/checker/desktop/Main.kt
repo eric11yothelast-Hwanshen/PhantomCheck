@@ -275,6 +275,12 @@ fun main(args: Array<String>) {
             }
         )
 
+        // #598 桌面聊天單一 CHAT_* collector（application scope：主視窗縮到系統匣時仍持續同步）
+        LaunchedEffect(server) {
+            DesktopChatState.startCollector(appScope, server)
+            if (settings.autoConnectOnStartup) DesktopChatState.requestSessions()
+        }
+
         // #497 C: Floating assistant orb + mini AI chat + adaptive bubble (application scope)
         DesktopFloatingAssistantWindow(
             settings = settings,

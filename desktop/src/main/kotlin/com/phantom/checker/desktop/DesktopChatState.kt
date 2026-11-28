@@ -1,0 +1,272 @@
+package com.phantom.checker.desktop
+
+import com.google.gson.Gson
+import com.phantom.checker.shared.ChatBubbleDto
+import com.phantom.checker.shared.ChatHistoryReq
+import com.phantom.checker.shared.ChatHistoryRes
+import com.phantom.checker.shared.ChatReplyRes
+import com.phantom.checker.shared.ChatSendReq
+import com.phantom.checker.shared.ChatSessionDeleteReq
+import com.phantom.checker.shared.ChatSessionDeleteRes
+import com.phantom.checker.shared.ChatSessionNewRes
+import com.phantom.checker.shared.ChatSessionSummaryDto
+import com.phantom.checker.shared.ChatSessionsChangedPush
+import com.phantom.checker.shared.ChatSessionsListRes
+import com.phantom.checker.shared.LinkEnvelope
+import com.phantom.checker.shared.LinkMsgType
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+/**
+ * #598 桌面端聊天單一真實來源（`DesktopDeviceStatusHolder` 既有單例慣例）：
+ * - 主視窗 ChatPage 與懸浮球 mini chat 共用同一份 sessions / sessionId / bubbles / sending，
+ *   全桌面端僅由本 holder 的單一 `server.events` collector 消費 CHAT_* 事件，
+ *   徹底消除兩處 collector 互相劫走視圖與 sending 旗標污染。
+ * - sessionId = 0 代表「未選取／新對話待建立」（語義比照手機 currentSessionId = null）。
+ * - 切換會話或送出前會取消前一筆逾時 job，避免舊 job 誤清 sending。
+ */
+object DesktopChatState {
+    private const val MAX_CACHED_CHAT_BUBBLES = 120
+    private const val REPLY_TIMEOUT_MS = 130_000L
+
+    private val gson = Gson()
+
+    private val _sessions = MutableStateFlow<List<ChatSessionSummaryDto>>(emptyList())
+    val sessions: StateFlow<List<ChatSessionSummaryDto>> = _sessions.asStateFlow()
+
+    private val _sessionId = MutableStateFlow(0L)
+    val sessionId: StateFlow<Long> = _sessionId.asStateFlow()
+
+    private val _bubbles = MutableStateFlow<List<ChatBubbleDto>>(emptyList())
+    val bubbles: StateFlow<List<ChatBubbleDto>> = _bubbles.asStateFlow()
+
+    private val _sending = MutableStateFlow(false)
+    val sending: StateFlow<Boolean> = _sending.asStateFlow()
+
+    /** 一次性錯誤回饋（送出失敗／逾時／手機端錯誤碼），由 UI 消費後呼叫 [clearFeedback] */
+    private val _lastErrorFeedback = MutableStateFlow<String?>(null)
+    val lastErrorFeedback: StateFlow<String?> = _lastErrorFeedback.asStateFlow()
+
+    private var appScope: CoroutineScope? = null
+    private var server: DesktopLinkServer? = null
+    private var collectorJob: Job? = null
+    private var timeoutJob: Job? = null
+    private var refreshJob: Job? = null
+
+    /** 「＋新對話」後尚未由手機建立 session（sessionId 仍為 0）；此時收到會話列表不自動接管第一個會話 */
+    private var pendingNewSession = false
+
+    fun startCollector(scope: CoroutineScope, linkServer: DesktopLinkServer) {
+        appScope = scope
+        server = linkServer
+        if (collectorJob?.isActive == true) return
+        collectorJob = scope.launch {
+            linkServer.events.collect { env -> handleEvent(env) }
+        }
+    }
+
+    fun clearFeedback() {
+        _lastErrorFeedback.value = null
+    }
+
+    fun requestSessions() {
+        launchSend(LinkMsgType.CHAT_SESSIONS_LIST, emptyMap<String, String>())
+    }
+
+    fun requestHistory(id: Long) {
+        if (id <= 0L) return
+        launchSend(LinkMsgType.CHAT_HISTORY, ChatHistoryReq(sessionId = id))
+    }
+
+    /** 切換會話：清空當前 bubbles 並向手機要歷史；同時取消前一筆逾時 job */
+    fun selectSession(id: Long) {
+        timeoutJob?.cancel()
+        timeoutJob = null
+        pendingNewSession = false
+        _sessionId.value = id
+        _bubbles.value = emptyList()
+        _sending.value = false
+        requestHistory(id)
+    }
+
+    /** 「＋新對話」：延遲建立，首則訊息由手機建 session（ChatReplyRes.sessionId 回來後 adopt） */
+    fun startNewSession() {
+        timeoutJob?.cancel()
+        timeoutJob = null
+        _sessionId.value = 0L
+        _bubbles.value = emptyList()
+        _sending.value = false
+        _lastErrorFeedback.value = null
+        pendingNewSession = true
+    }
+
+    fun deleteSession(id: Long) {
+        if (id <= 0L) return
+        launchSend(LinkMsgType.CHAT_SESSION_DELETE, ChatSessionDeleteReq(sessionId = id))
+    }
+
+    /** 送出訊息（optimistic user bubble；130s 逾時；失敗或斷線回饋保留既有錯誤 bubble 行為） */
+    suspend fun send(rawText: String): Boolean {
+        val text = rawText.trim()
+        if (text.isBlank() || _sending.value) return false
+        val link = server ?: return false
+        val targetId = _sessionId.value
+        val ok = link.sendCommand(
+            LinkMsgType.CHAT_SEND,
+            UUID.randomUUID().toString(),
+            ChatSendReq(text = text, sessionId = targetId)
+        )
+        if (!ok) {
+            appendBubble(assistantErrorBubble(DesktopStrings.commandNotSentDisconnected))
+            _lastErrorFeedback.value = DesktopStrings.commandNotSentDisconnected
+            return false
+        }
+        _sending.value = true
+        val now = System.currentTimeMillis()
+        appendBubble(ChatBubbleDto(now, "user", text, now))
+        timeoutJob?.cancel()
+        timeoutJob = appScope?.launch {
+            delay(REPLY_TIMEOUT_MS)
+            if (_sending.value) {
+                _sending.value = false
+                _lastErrorFeedback.value = DesktopStrings.chatTimeoutError
+            }
+        }
+        return true
+    }
+
+    /** 斷線或 ERROR/TIMEOUT 時結束送出中狀態（保留既有逾時錯誤提示行為） */
+    fun abortPendingReply(showTimeoutFeedback: Boolean) {
+        timeoutJob?.cancel()
+        timeoutJob = null
+        if (_sending.value) {
+            _sending.value = false
+            if (showTimeoutFeedback) _lastErrorFeedback.value = DesktopStrings.chatTimeoutError
+        }
+    }
+
+    private fun handleEvent(env: LinkEnvelope) {
+        when (env.type) {
+            LinkMsgType.CHAT_SESSIONS_LIST_RES -> {
+                val res = runCatching { gson.fromJson(env.payloadJson, ChatSessionsListRes::class.java) }.getOrNull() ?: return
+                applySessions(res.sessions)
+            }
+
+            LinkMsgType.CHAT_SESSION_NEW_RES -> {
+                val res = runCatching { gson.fromJson(env.payloadJson, ChatSessionNewRes::class.java) }.getOrNull() ?: return
+                val created = res.session
+                if (res.ok && created != null) {
+                    pendingNewSession = false
+                    _sessionId.value = created.id
+                    _bubbles.value = emptyList()
+                    _sessions.value = listOf(created) + _sessions.value.filterNot { it.id == created.id }
+                } else if (!res.ok) {
+                    _lastErrorFeedback.value = res.errorMessage
+                }
+            }
+
+            LinkMsgType.CHAT_HISTORY_RES -> {
+                val res = runCatching { gson.fromJson(env.payloadJson, ChatHistoryRes::class.java) }.getOrNull() ?: return
+                val current = _sessionId.value
+                // #598 A3 只套用到當前視圖，避免另一邊切會話時劫走本視圖
+                if (current == 0L || res.sessionId == current) {
+                    if (res.sessionId > 0L) _sessionId.value = res.sessionId
+                    _bubbles.value = res.messages.takeLast(MAX_CACHED_CHAT_BUBBLES)
+                }
+            }
+
+            LinkMsgType.CHAT_REPLY -> {
+                val res = runCatching { gson.fromJson(env.payloadJson, ChatReplyRes::class.java) }.getOrNull() ?: return
+                timeoutJob?.cancel()
+                timeoutJob = null
+                _sending.value = false
+                val current = _sessionId.value
+                // 非當前會話的回覆（含新對話 adopt 前的 0）只刷新列表，不注入當前視圖
+                if (current != 0L && res.sessionId > 0L && res.sessionId != current) {
+                    requestSessions()
+                    return
+                }
+                if (res.sessionId > 0L) {
+                    pendingNewSession = false
+                    _sessionId.value = res.sessionId
+                }
+                if (res.ok) {
+                    val now = System.currentTimeMillis()
+                    appendBubble(ChatBubbleDto(now, "assistant", res.content, now))
+                    // 新對話首則回覆要讓列表立刻出現該會話
+                    refreshJob?.cancel()
+                    refreshJob = appScope?.launch { delay(150L); requestSessions() }
+                } else {
+                    _lastErrorFeedback.value = "${res.errorCode}: ${res.errorMessage}"
+                    appendBubble(assistantErrorBubble("${res.errorCode}: ${res.errorMessage}"))
+                }
+            }
+
+            LinkMsgType.CHAT_SESSION_DELETE_RES -> {
+                val res = runCatching { gson.fromJson(env.payloadJson, ChatSessionDeleteRes::class.java) }.getOrNull() ?: return
+                if (res.ok) {
+                    requestSessions()
+                } else {
+                    _lastErrorFeedback.value = res.errorMessage
+                }
+            }
+
+            LinkMsgType.CHAT_SESSIONS_CHANGED -> {
+                val push = runCatching { gson.fromJson(env.payloadJson, ChatSessionsChangedPush::class.java) }.getOrNull() ?: return
+                // #598 B5 事件驅動：列表刷新；當前會話有新活動則補抓歷史（零輪詢）
+                requestSessions()
+                if (push.sessionId > 0L && push.sessionId == _sessionId.value) {
+                    requestHistory(push.sessionId)
+                }
+            }
+        }
+    }
+
+    private fun applySessions(list: List<ChatSessionSummaryDto>) {
+        _sessions.value = list
+        val current = _sessionId.value
+        when {
+            current > 0L && list.any { it.id == current } -> Unit
+            current > 0L -> {
+                // 當前會話已被手機刪除：fallback 到列表第一個，否則回到空白新對話狀態
+                val fallback = list.firstOrNull()?.id ?: 0L
+                _sessionId.value = fallback
+                _bubbles.value = emptyList()
+                if (fallback > 0L) {
+                    pendingNewSession = false
+                    requestHistory(fallback)
+                } else {
+                    pendingNewSession = true
+                }
+            }
+            !pendingNewSession && list.isNotEmpty() -> {
+                // 初次開啟（尚未點「＋新對話」）延續最後一次會話，維持既有使用體驗
+                _sessionId.value = list.first().id
+                requestHistory(list.first().id)
+            }
+        }
+    }
+
+    private fun appendBubble(bubble: ChatBubbleDto) {
+        _bubbles.value = (_bubbles.value + bubble).takeLast(MAX_CACHED_CHAT_BUBBLES)
+    }
+
+    private fun assistantErrorBubble(content: String): ChatBubbleDto {
+        val now = System.currentTimeMillis()
+        return ChatBubbleDto(now, "assistant", content, now)
+    }
+
+    private fun launchSend(type: String, payload: Any) {
+        val link = server ?: return
+        val scope = appScope ?: return
+        scope.launch {
+            link.sendCommand(type, UUID.randomUUID().toString(), payload)
+        }
+    }
+}

@@ -107,8 +107,8 @@ internal fun DesktopChatPage(
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(if (sel) tokens.selectedBg else Color.Transparent)
                                 .clickable {
+                                    // #598 切換統一走 holder.selectSession（內部發 CHAT_HISTORY 並清 bubbles）
                                     onSelectSession(s.id)
-                                    scope.launch { sendOrNotify(LinkMsgType.CHAT_HISTORY, ChatHistoryReq(s.id)) }
                                     if (useDrawer) drawerOpen = false
                                 }
                                 .padding(horizontal = 10.dp, vertical = 8.dp)

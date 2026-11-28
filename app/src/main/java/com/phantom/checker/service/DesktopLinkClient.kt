@@ -1107,6 +1107,17 @@ object DesktopLinkClient {
         return runCatching { ws.send(gson.toJson(env)) }.getOrDefault(false)
     }
 
+    /**
+     * #598 B3 會話變更即時推播（僅事件觸發、零輪詢）：
+     * 斷線（activeWs == null）時直接 return，零開銷；cause ∈ created / deleted / activity。
+     */
+    fun notifyChatChanged(cause: String, sessionId: Long) {
+        val ws = activeWs ?: return
+        runCatching {
+            sendEnvelope(ws, LinkMsgType.CHAT_SESSIONS_CHANGED, "", ChatSessionsChangedPush(cause = cause, sessionId = sessionId))
+        }
+    }
+
     // ---- All 7+ bidirectional M2/#467 command handlers (Data sovereignty stays on phone) ----
 
     private suspend fun handleDesktopCommand(
@@ -1298,15 +1309,19 @@ object DesktopLinkClient {
                 }
                 DesktopLinkStore.recordAuditLog(appCtx, desktopId, LinkMsgType.CHAT_SEND, true, "len=${text.length}")
                 scope.launch {
+                    // #598 B4 孤兒 session 修正：sessionId 無效或為 0 一律建立新會話（標題＝首則訊息前 20 字），
+                    // 不得合入第一個既有會話；新建後即時推播 created。
                     val sid = if (req.sessionId > 0L && db.chatDao().sessionById(req.sessionId) != null) {
                         req.sessionId
                     } else {
-                        db.chatDao().allSessions()
-                            .firstOrNull { it.title != ProactiveEngine.PROACTIVE_SESSION_TITLE }?.id
-                            ?: db.chatDao().insertSession(ChatSessionEntity(title = text.take(20)))
+                        val title = text.take(20).ifBlank { "Desktop Chat" }
+                        val newId = db.chatDao().insertSession(ChatSessionEntity(title = title))
+                        notifyChatChanged("created", newId)
+                        newId
                     }
                     val existing = db.chatDao().messagesForSession(sid).takeLast(12).map { ChatMessage(it.role, it.content) }
                     db.chatDao().insertMessage(ChatMessageEntity(sessionId = sid, role = ChatMessageEntity.ROLE_USER, content = text))
+                    notifyChatChanged("activity", sid)
                     // #515 修正懸浮球與桌面端 AI 訊息計數失真：直接自手機 Room 注入精確統計與近 30 則淨化摘要
                     val calToday = java.util.Calendar.getInstance().apply {
                         set(java.util.Calendar.HOUR_OF_DAY, 0)
@@ -1343,6 +1358,7 @@ object DesktopLinkClient {
                     result.onSuccess { outcome ->
                         val reply = outcome.replyText.trim()
                         db.chatDao().insertMessage(ChatMessageEntity(sessionId = sid, role = ChatMessageEntity.ROLE_ASSISTANT, content = reply))
+                        notifyChatChanged("activity", sid)
                         sendEnvelope(ws, LinkMsgType.CHAT_REPLY, env.reqId, ChatReplyRes(ok = true, sessionId = sid, role = "assistant", content = reply))
                     }.onFailure { err ->
                         sendEnvelope(ws, LinkMsgType.CHAT_REPLY, env.reqId, ChatReplyRes(ok = false, sessionId = sid, errorCode = LinkErrorCode.INTERNAL_ERROR, errorMessage = err.message ?: "Chat failed"))
@@ -1959,6 +1975,27 @@ object DesktopLinkClient {
                     env.reqId,
                     ChatSessionNewRes(ok = true, session = ChatSessionSummaryDto(id = id, title = title.take(30), updatedAt = System.currentTimeMillis()))
                 )
+                notifyChatChanged("created", id)
+            }
+
+            // #598 B2 會話刪除（桌面端指令）：刪除＋審計＋回 Res＋推播 deleted
+            LinkMsgType.CHAT_SESSION_DELETE -> {
+                val req = runCatching { gson.fromJson(env.payloadJson, ChatSessionDeleteReq::class.java) }.getOrNull() ?: ChatSessionDeleteReq()
+                if (req.sessionId <= 0L) {
+                    DesktopLinkStore.recordAuditLog(appCtx, desktopId, LinkMsgType.CHAT_SESSION_DELETE, false, "invalid_session")
+                    sendEnvelope(ws, LinkMsgType.CHAT_SESSION_DELETE_RES, env.reqId, ChatSessionDeleteRes(ok = false, errorMessage = "Invalid session"))
+                    return
+                }
+                if (db.chatDao().sessionById(req.sessionId) == null) {
+                    DesktopLinkStore.recordAuditLog(appCtx, desktopId, LinkMsgType.CHAT_SESSION_DELETE, false, "not_found")
+                    sendEnvelope(ws, LinkMsgType.CHAT_SESSION_DELETE_RES, env.reqId, ChatSessionDeleteRes(ok = false, errorMessage = "Session not found"))
+                    return
+                }
+                db.chatDao().deleteSessionWithMessages(req.sessionId)
+                PhantomPrefs.clearChatRagSessionCache(appCtx, req.sessionId)
+                DesktopLinkStore.recordAuditLog(appCtx, desktopId, LinkMsgType.CHAT_SESSION_DELETE, true, "id=${req.sessionId}")
+                sendEnvelope(ws, LinkMsgType.CHAT_SESSION_DELETE_RES, env.reqId, ChatSessionDeleteRes(ok = true))
+                notifyChatChanged("deleted", req.sessionId)
             }
 
             LinkMsgType.CLIPBOARD_SYNC -> {

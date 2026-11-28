@@ -117,6 +117,11 @@ object LinkMsgType {
     const val CHAT_SESSION_NEW = "chat.session.new"
     const val CHAT_SESSION_NEW_RES = "chat.session.new.res"
 
+    // #598 Chat session live sync (additive, PROTOCOL_VERSION unchanged): phone → desktop push + session delete
+    const val CHAT_SESSIONS_CHANGED = "chat.sessions.changed"
+    const val CHAT_SESSION_DELETE = "chat.session.delete"
+    const val CHAT_SESSION_DELETE_RES = "chat.session.delete.res"
+
     // #499 Full Note CRUD & Pin sync extensions (additive, backwards-compatible)
     const val NOTE_EDIT = "note.edit"
     const val NOTE_EDIT_RES = "note.edit.res"
@@ -589,6 +594,11 @@ data class PhoneStatusDto(
     val deviceName: String = ""
 )
 
+/**
+ * #598 / #600 注意：`updatedAt` 在目前協定中實為「會話建立時間」語義
+ * （手機端 ChatDao 映射為 entity.createdAt）；為維持協定與舊版桌面端相容，欄位名稱不變更，
+ * 桌面端 UI 顯示時應視為建立時間使用。
+ */
 data class ChatSessionSummaryDto(
     val id: Long = 0L,
     val title: String = "",
@@ -606,6 +616,24 @@ data class ChatSessionNewReq(
 data class ChatSessionNewRes(
     val ok: Boolean = false,
     val session: ChatSessionSummaryDto? = null,
+    val errorMessage: String = ""
+)
+
+/**
+ * #598 手機端會話變更即時推播（事件驅動、additive、PROTOCOL_VERSION 仍 2）。
+ * cause ∈ "created" / "deleted" / "activity"；舊版桌面端對未知 type 以既有 when-default 忽略。
+ */
+data class ChatSessionsChangedPush(
+    val cause: String = "",
+    val sessionId: Long = 0L
+)
+
+data class ChatSessionDeleteReq(
+    val sessionId: Long = 0L
+)
+
+data class ChatSessionDeleteRes(
+    val ok: Boolean = false,
     val errorMessage: String = ""
 )
 
