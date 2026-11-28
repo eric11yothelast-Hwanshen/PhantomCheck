@@ -124,7 +124,6 @@ private data class DesktopNavItem(
 private const val MAX_CACHED_MESSAGES = 2000
 private const val MESSAGES_PAGE_SIZE = 60
 private const val MESSAGES_LIST_DEBOUNCE_MS = 1000L
-private const val MAX_CACHED_CHAT_BUBBLES = 120
 private const val FULL_REFRESH_COOLDOWN_MS = 10_000L
 
 internal data class ConversationSummary(
