@@ -123,6 +123,9 @@ object DesktopStrings {
     val versionLabel get() = t("桌面端 v${DesktopSettingsStore.CURRENT_DESKTOP_VERSION}", "Desktop v${DesktopSettingsStore.CURRENT_DESKTOP_VERSION}")
     val commandNotSentDisconnected get() = t("目前未連線手機，操作未送出", "Not connected to phone — action not sent")
     val chatTimeoutError get() = t("AI 回覆逾時（130 秒）或連線中斷，請稍後重試", "AI reply timed out (130s) or connection dropped. Please retry.")
+    // #599 Floating assistant session drawer
+    val chatNoSessions get() = t("尚無對話", "No sessions yet")
+    val chatDeleteConfirm get() = t("再點一次確認刪除", "Tap again to confirm")
 
     // #467 Bidirectional Sync
     val star get() = t("星標", "Star")

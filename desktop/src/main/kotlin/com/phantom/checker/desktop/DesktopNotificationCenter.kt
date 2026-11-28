@@ -28,11 +28,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
@@ -63,18 +65,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.rememberWindowState
-import com.google.gson.Gson
-import com.phantom.checker.shared.ChatBubbleDto
-import com.phantom.checker.shared.ChatHistoryReq
-import com.phantom.checker.shared.ChatHistoryRes
-import com.phantom.checker.shared.ChatReplyRes
-import com.phantom.checker.shared.ChatSendReq
-import com.phantom.checker.shared.ChatSessionSummaryDto
-import com.phantom.checker.shared.ChatSessionsListRes
 import com.phantom.checker.shared.LinkMsgType
 import com.phantom.checker.shared.MessageSummaryDto
 import kotlinx.coroutines.Dispatchers
@@ -588,6 +581,15 @@ object DesktopHoverDataHolder {
 private val TOAST_TIME_24_FMT = ThreadLocal.withInitial { java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()) }
 private val TOAST_TIME_12_FMT = ThreadLocal.withInitial { java.text.SimpleDateFormat("hh:mm a", java.util.Locale.getDefault()) }
 private val HOVER_DATE_FMT = ThreadLocal.withInitial { java.text.SimpleDateFormat("MM/dd EEE", java.util.Locale.getDefault()) }
+// #599 會話建立時間（常數化 ThreadLocal，禁止在重複呼叫路徑 new SimpleDateFormat）
+private val CHAT_SESSION_TIME_24_FMT = ThreadLocal.withInitial { java.text.SimpleDateFormat("MM/dd HH:mm", java.util.Locale.getDefault()) }
+private val CHAT_SESSION_TIME_12_FMT = ThreadLocal.withInitial { java.text.SimpleDateFormat("MM/dd hh:mm a", java.util.Locale.getDefault()) }
+
+private fun formatChatSessionTime(timestampMs: Long, use24Hour: Boolean): String {
+    if (timestampMs <= 0L) return ""
+    val fmt = if (use24Hour) CHAT_SESSION_TIME_24_FMT.get() else CHAT_SESSION_TIME_12_FMT.get()
+    return fmt?.format(java.util.Date(timestampMs)).orEmpty()
+}
 
 /**
  * #497 B：獨立 always-on-top 無邊框右下 Toast 視窗（application scope）。
@@ -854,18 +856,6 @@ internal fun clampToAllMonitors(x: Int, y: Int, w: Int, h: Int): Pair<Int, Int> 
     return cx to cy
 }
 
-private fun mergeChatBubblesDedup(existing: List<ChatBubbleDto>, incoming: List<ChatBubbleDto>): List<ChatBubbleDto> {
-    val result = existing.toMutableList()
-    for (b in incoming) {
-        val dup = result.any {
-            (b.id > 0L && it.id == b.id && it.role == b.role) ||
-                (it.role == b.role && it.content == b.content && kotlin.math.abs(it.createdAt - b.createdAt) < 5_000L)
-        }
-        if (!dup) result.add(b)
-    }
-    return result.sortedBy { it.createdAt }.takeLast(60)
-}
-
 private class OrbDragState(
     var x: Int,
     var y: Int,
@@ -886,7 +876,6 @@ fun DesktopFloatingAssistantWindow(
 ) {
     if (!settings.floatingAssistantEnabled) return
 
-    val gson = remember { Gson() }
     val scope = rememberCoroutineScope()
     val tokens = remember(
         settings.surfaceOpacity,
@@ -963,12 +952,22 @@ fun DesktopFloatingAssistantWindow(
 
     var aiExpanded by remember { mutableStateOf(false) }
     var radialOpen by remember { mutableStateOf(false) }
-    var miniChatInput by remember { mutableStateOf("") }
-    var miniChatSending by remember { mutableStateOf(false) }
-    var miniChatSessionId by remember { mutableLongStateOf(0L) }
-    var miniChatSessions by remember { mutableStateOf<List<ChatSessionSummaryDto>>(emptyList()) }
-    var miniChatBubbles by remember { mutableStateOf<List<ChatBubbleDto>>(emptyList()) }
-    var miniFontDeltaSp by remember { mutableIntStateOf(0) }
+    var chatInput by remember { mutableStateOf("") }
+    // #598 懸浮球與主視窗共用 DesktopChatState 單一真實來源（本視窗不再自持聊天狀態與 collector）
+    val chatSending by DesktopChatState.sending.collectAsState()
+    val chatSessionId by DesktopChatState.sessionId.collectAsState()
+    val chatSessions by DesktopChatState.sessions.collectAsState()
+    val chatBubbles by DesktopChatState.bubbles.collectAsState()
+    // #599 會話抽屜與刪除二次確認（inline 雙擊確認，不新增 AlertDialog 依賴）
+    var drawerOpen by remember { mutableStateOf(false) }
+    var pendingDeleteChatId by remember { mutableLongStateOf(-1L) }
+    // #599 D1 新訊息自動捲底（mini chat 上限 120 則，一律捲底即可）
+    val chatListState = rememberLazyListState()
+    LaunchedEffect(chatBubbles.size) {
+        if (chatBubbles.isNotEmpty()) {
+            chatListState.scrollToItem(chatBubbles.lastIndex)
+        }
+    }
     var copiedBubbleId by remember { mutableLongStateOf(-1L) }
 
     val bubbleEvent by DesktopNotificationBus.latestFloatingBubble.collectAsState()
@@ -982,61 +981,11 @@ fun DesktopFloatingAssistantWindow(
     val bubbleHoverSource = remember { MutableInteractionSource() }
     val bubbleHovered by bubbleHoverSource.collectIsHoveredAsState()
 
-    // #515 Sync sessions & history with phone whenever AI popup expands or reconnects
+    // #598 展開或重連時向手機要會話列表（事件驅動，零新增輪詢）
     LaunchedEffect(aiExpanded, serverState.connectedPhones.size) {
         if (aiExpanded && serverState.connectedPhones.isNotEmpty()) {
-            server.sendCommand(LinkMsgType.CHAT_SESSIONS_LIST, UUID.randomUUID().toString(), emptyMap<String, String>())
-            if (miniChatSessionId > 0L) {
-                server.sendCommand(LinkMsgType.CHAT_HISTORY, UUID.randomUUID().toString(), ChatHistoryReq(sessionId = miniChatSessionId))
-            }
-        }
-    }
-
-    // Safety timeout for miniChatSending (130s)
-    LaunchedEffect(miniChatSending) {
-        if (miniChatSending) {
-            delay(130_000L)
-            if (miniChatSending) {
-                miniChatSending = false
-            }
-        }
-    }
-
-    // Collect CHAT_SESSIONS_LIST_RES, CHAT_HISTORY_RES, CHAT_REPLY for bidirectional sync
-    LaunchedEffect(server) {
-        server.events.collect { env ->
-            when (env.type) {
-                LinkMsgType.CHAT_SESSIONS_LIST_RES -> {
-                    val res = runCatching { gson.fromJson(env.payloadJson, ChatSessionsListRes::class.java) }.getOrNull() ?: return@collect
-                    miniChatSessions = res.sessions
-                    if (miniChatSessionId == 0L && res.sessions.isNotEmpty()) {
-                        miniChatSessionId = res.sessions.first().id
-                        if (aiExpanded) {
-                            server.sendCommand(LinkMsgType.CHAT_HISTORY, UUID.randomUUID().toString(), ChatHistoryReq(sessionId = miniChatSessionId))
-                        }
-                    }
-                }
-                LinkMsgType.CHAT_HISTORY_RES -> {
-                    val res = runCatching { gson.fromJson(env.payloadJson, ChatHistoryRes::class.java) }.getOrNull() ?: return@collect
-                    if (res.sessionId == miniChatSessionId || miniChatSessionId == 0L) {
-                        miniChatSessionId = res.sessionId
-                        miniChatBubbles = mergeChatBubblesDedup(emptyList(), res.messages)
-                    }
-                }
-                LinkMsgType.CHAT_REPLY -> {
-                    val res = runCatching { gson.fromJson(env.payloadJson, ChatReplyRes::class.java) }.getOrNull() ?: return@collect
-                    if (miniChatSending || (res.sessionId > 0L && res.sessionId == miniChatSessionId)) {
-                        miniChatSending = false
-                        if (res.sessionId > 0L) miniChatSessionId = res.sessionId
-                        val content = if (res.ok) res.content else "${res.errorCode}: ${res.errorMessage}"
-                        val now = System.currentTimeMillis()
-                        miniChatBubbles = mergeChatBubblesDedup(
-                            miniChatBubbles,
-                            listOf(ChatBubbleDto(now, "assistant", content, now))
-                        )
-                    }
-                }
-            }
+            DesktopChatState.requestSessions()
+            DesktopChatState.requestHistory(DesktopChatState.sessionId.value)
         }
     }
 
@@ -1062,23 +1011,11 @@ fun DesktopFloatingAssistantWindow(
         if (parsed.isEmpty()) listOf("ai", "main", "search", "todos", "dnd", "note", "clipboard", "settings") else parsed.take(8)
     }
 
-    fun sendMiniChat(rawText: String) {
+    fun sendOrQueueChat(rawText: String) {
         val text = rawText.trim()
-        if (text.isBlank() || miniChatSending) return
-        miniChatInput = ""
-        miniChatSending = true
-        val now = System.currentTimeMillis()
-        miniChatBubbles = mergeChatBubblesDedup(miniChatBubbles, listOf(ChatBubbleDto(now, "user", text, now)))
-        scope.launch {
-            val ok = server.sendCommand(LinkMsgType.CHAT_SEND, UUID.randomUUID().toString(), ChatSendReq(text = text, sessionId = miniChatSessionId))
-            if (!ok) {
-                miniChatSending = false
-                miniChatBubbles = mergeChatBubblesDedup(
-                    miniChatBubbles,
-                    listOf(ChatBubbleDto(System.currentTimeMillis(), "assistant", DesktopStrings.commandNotSentDisconnected, System.currentTimeMillis()))
-                )
-            }
-        }
+        if (text.isBlank() || chatSending) return
+        chatInput = ""
+        scope.launch { DesktopChatState.send(text) }
     }
 
     fun executeRadialAction(actionKey: String) {
@@ -1220,7 +1157,7 @@ fun DesktopFloatingAssistantWindow(
     val popupBgColor = tokens.popupBg
 
     Window(
-        onCloseRequest = { aiExpanded = false; radialOpen = false },
+        onCloseRequest = { aiExpanded = false; radialOpen = false; drawerOpen = false },
         state = floatingState,
         undecorated = true,
         transparent = true,
@@ -1268,24 +1205,46 @@ fun DesktopFloatingAssistantWindow(
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(onClick = { miniFontDeltaSp = (miniFontDeltaSp - 1).coerceAtLeast(-2) }) { Text("A-") }
-                            TextButton(onClick = { miniFontDeltaSp = (miniFontDeltaSp + 1).coerceAtMost(4) }) { Text("A+") }
-                            TextButton(onClick = { aiExpanded = false; onOpenMainWindow() }) { Text(DesktopStrings.trayOpen) }
-                            TextButton(onClick = { aiExpanded = false }) { Text("✕") }
+                            // #599 A1/A2 標題列四鈕：＋新對話、☰ 會話、開啟 PhantomCheck（原行為不動）、✕
+                            TextButton(
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                                onClick = {
+                                    drawerOpen = false
+                                    pendingDeleteChatId = -1L
+                                    DesktopChatState.startNewSession()
+                                }
+                            ) { Text(DesktopStrings.chatNewSession, style = MaterialTheme.typography.labelSmall) }
+                            TextButton(
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                                onClick = {
+                                    pendingDeleteChatId = -1L
+                                    drawerOpen = !drawerOpen
+                                }
+                            ) {
+                                Text(
+                                    text = if (drawerOpen) DesktopStrings.chatSessionsTitle else DesktopStrings.chatSessionsDrawerBtn,
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                            TextButton(
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                                onClick = { aiExpanded = false; onOpenMainWindow() }
+                            ) { Text(DesktopStrings.trayOpen, style = MaterialTheme.typography.labelSmall) }
+                            TextButton(
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                                onClick = { aiExpanded = false; drawerOpen = false }
+                            ) { Text("✕", style = MaterialTheme.typography.labelSmall) }
                         }
                     }
 
                     // Session switcher row (synced with phone AI Assistant)
-                    if (miniChatSessions.isNotEmpty()) {
+                    if (chatSessions.isNotEmpty()) {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(miniChatSessions.take(6), key = { it.id }) { sess ->
+                            items(chatSessions.take(6), key = { it.id }) { sess ->
                                 FilterChip(
-                                    selected = sess.id == miniChatSessionId,
+                                    selected = sess.id == chatSessionId,
                                     onClick = {
-                                        miniChatSessionId = sess.id
-                                        scope.launch {
-                                            server.sendCommand(LinkMsgType.CHAT_HISTORY, UUID.randomUUID().toString(), ChatHistoryReq(sessionId = sess.id))
-                                        }
+                                        DesktopChatState.selectSession(sess.id)
                                     },
                                     label = { Text(sess.title.ifBlank { "#${sess.id}" }.take(12), maxLines = 1) }
                                 )
@@ -1303,24 +1262,115 @@ fun DesktopFloatingAssistantWindow(
                         items(quickPrompts) { (label, prompt) ->
                             FilterChip(
                                 selected = false,
-                                enabled = !miniChatSending,
-                                onClick = { sendMiniChat(prompt) },
+                                enabled = !chatSending,
+                                onClick = { sendOrQueueChat(prompt) },
                                 label = { Text(label, style = MaterialTheme.typography.labelSmall) }
                             )
                         }
                     }
 
+                    // #599 C1-C3 會話抽屜（開啟時以全量會話列表取代訊息區；視窗幾何與 clamp 完全不動）
+                    if (drawerOpen) {
+                        Column(
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            // #599 C5 斷線提示列（沿用既有 DesktopStrings 文案，不重複造鍵）
+                            if (serverState.connectedPhones.isEmpty()) {
+                                Text(
+                                    text = DesktopStrings.notConnectedHint,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                            if (chatSessions.isEmpty()) {
+                                Text(
+                                    text = DesktopStrings.chatNoSessions,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = tokens.textMuted
+                                )
+                            } else {
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxWidth().weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    items(chatSessions, key = { it.id }) { sess ->
+                                        val selected = sess.id == chatSessionId
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(if (selected) tokens.selectedBg else Color.Transparent)
+                                                .clickable {
+                                                    pendingDeleteChatId = -1L
+                                                    DesktopChatState.selectSession(sess.id)
+                                                    drawerOpen = false
+                                                }
+                                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = sess.title.ifBlank { "#${sess.id}" },
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = if (selected) tokens.accentText else tokens.textSecondary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                // #600 註：DTO updatedAt 實為建立時間語義（沿用常數化 ThreadLocal 格式化）
+                                                Text(
+                                                    text = formatChatSessionTime(sess.updatedAt, settings.use24HourTime),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = tokens.textMuted
+                                                )
+                                            }
+                                            // #599 C3 inline 二次點擊確認，避免誤刪
+                                            Text(
+                                                text = if (pendingDeleteChatId == sess.id) {
+                                                    DesktopStrings.chatDeleteConfirm
+                                                } else {
+                                                    DesktopStrings.noteDelete
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (pendingDeleteChatId == sess.id) {
+                                                    MaterialTheme.colorScheme.error
+                                                } else {
+                                                    tokens.textMuted
+                                                },
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .clickable {
+                                                        if (pendingDeleteChatId == sess.id) {
+                                                            pendingDeleteChatId = -1L
+                                                            DesktopChatState.deleteSession(sess.id)
+                                                        } else {
+                                                            pendingDeleteChatId = sess.id
+                                                        }
+                                                    }
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
                     LazyColumn(
+                        state = chatListState,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        if (miniChatBubbles.isEmpty()) {
+                        if (chatBubbles.isEmpty()) {
                             item {
                                 Text(DesktopStrings.emptyChat, style = MaterialTheme.typography.bodySmall, color = tokens.textMuted)
                             }
                         } else {
-                            items(miniChatBubbles, key = { "${it.role}_${it.id}_${it.createdAt}" }) { b ->
+                            items(chatBubbles, key = { "${it.role}_${it.id}_${it.createdAt}" }) { b ->
                                 val isUser = b.role == "user"
+                                // #599 A1 字級改讀設定 chatFontSize.multiplier（與主視窗 ChatPage 一致，不再用暫存 A−/A+）
+                                val chatTextStyle = MaterialTheme.typography.bodySmall.copy(
+                                    fontSize = MaterialTheme.typography.bodySmall.fontSize * settings.chatFontSize.multiplier
+                                )
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1332,11 +1382,13 @@ fun DesktopFloatingAssistantWindow(
                                     if (isUser) {
                                         Text(
                                             text = b.content,
-                                            style = MaterialTheme.typography.bodySmall.copy(fontSize = (13 + miniFontDeltaSp).sp),
+                                            style = chatTextStyle,
                                             color = tokens.textPrimary
                                         )
                                     } else {
-                                        DesktopMarkdownText(markdown = b.content, textColor = tokens.textPrimary, accentColor = accentColor)
+                                        ProvideTextStyle(chatTextStyle) {
+                                            DesktopMarkdownText(markdown = b.content, textColor = tokens.textPrimary, accentColor = accentColor)
+                                        }
                                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                             Text(
                                                 text = if (copiedBubbleId == b.id) DesktopStrings.copiedFeedback else DesktopStrings.copyBtn,
@@ -1357,19 +1409,23 @@ fun DesktopFloatingAssistantWindow(
                                 }
                             }
                         }
-                        if (miniChatSending) {
+                        if (chatSending) {
                             item {
                                 Text(DesktopStrings.chatThinking, style = MaterialTheme.typography.labelSmall, color = accentColor)
                             }
                         }
                     }
+                    }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
                         OutlinedTextField(
-                            value = miniChatInput,
-                            onValueChange = { miniChatInput = it },
+                            value = chatInput,
+                            onValueChange = { chatInput = it },
                             placeholder = { Text(DesktopStrings.enterSendHint, style = MaterialTheme.typography.labelSmall) },
                             maxLines = 4,
+                            textStyle = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = MaterialTheme.typography.bodySmall.fontSize * settings.chatFontSize.multiplier
+                            ),
                             modifier = Modifier
                                 .weight(1f)
                                 .onPreviewKeyEvent { keyEvent ->
@@ -1377,15 +1433,15 @@ fun DesktopFloatingAssistantWindow(
                                         (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter) &&
                                         !keyEvent.isShiftPressed
                                     ) {
-                                        sendMiniChat(miniChatInput)
+                                        sendOrQueueChat(chatInput)
                                         true
                                     } else false
                                 }
                         )
                         SpringButton(
-                            enabled = miniChatInput.isNotBlank() && !miniChatSending,
+                            enabled = chatInput.isNotBlank() && !chatSending,
                             animationsEnabled = settings.animationsEnabled,
-                            onClick = { sendMiniChat(miniChatInput) }
+                            onClick = { sendOrQueueChat(chatInput) }
                         ) { Text(DesktopStrings.chatSend) }
                     }
                 }
