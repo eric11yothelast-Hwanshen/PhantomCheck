@@ -5780,6 +5780,14 @@ private fun ProactiveIntelSettingsCard(
                     stringResource(R.string.proactive_intel_diag_counts, intelDiag.lastQueriedCount, intelDiag.lastResultCount),
                     style = MaterialTheme.typography.bodySmall
                 )
+                // #597 B3 狀態摘要（雙語）：本輪執行結果一句話，讓使用者分辨「沒查」與「查了沒新聞」
+                Text(
+                    stringResource(
+                        R.string.proactive_intel_diag_status,
+                        intelDiag.lastStatusMessage.ifBlank { stringResource(R.string.proactive_intel_diag_no_status) }
+                    ),
+                    style = MaterialTheme.typography.bodySmall
+                )
                 Text(
                     stringResource(R.string.proactive_intel_diag_last_error, lastErrText),
                     style = MaterialTheme.typography.bodySmall,

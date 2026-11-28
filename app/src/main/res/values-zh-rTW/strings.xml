@@ -2337,6 +2337,11 @@
     <string name="watch_topic_s_74af95">手動</string>
     <string name="watch_topic_s_224aed">已確認</string>
     <string name="watch_topic_s_b41c4a">查詢詞：%1$s</string>
+    <!-- #597 關注清單 UX：候選說明、上次查詢時間、總開關關閉警示 -->
+    <string name="watch_topic_candidate_not_pushable">候選主題不會被推播，按確認後納入查詢</string>
+    <string name="watch_topic_last_query">上次查詢：%1$s</string>
+    <string name="watch_topic_never_queried">尚未查詢</string>
+    <string name="watch_topic_master_off_warning">主動情報中樞未開啟，關注主題不會被查詢與推播</string>
     <string name="watch_topic_s_f67922">已確認「%1$s」</string>
     <string name="common_confirm">確認</string>
     <string name="watch_topic_s_9e7770">編輯查詢詞</string>
@@ -3122,6 +3127,8 @@
     <string name="proactive_intel_diag_saver_degraded">降級運作（每日 1 輪，零 AI Token）</string>
     <string name="proactive_intel_diag_saver_normal">正常</string>
     <string name="proactive_intel_diag_topics">已確認關注主題：%1$d 個</string>
+    <string name="proactive_intel_diag_status">狀態摘要：%1$s</string>
+    <string name="proactive_intel_diag_no_status">尚無</string>
     <string name="proactive_intel_diag_last_run">上輪執行：%1$s</string>
     <string name="proactive_intel_diag_never">尚未執行</string>
     <string name="proactive_intel_diag_counts">上輪查詢：%1$d 項 · 命中結果：%2$d 則</string>

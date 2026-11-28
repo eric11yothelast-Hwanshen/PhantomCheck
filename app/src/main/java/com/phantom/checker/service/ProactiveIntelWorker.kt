@@ -212,15 +212,29 @@ object DigestComposer {
         val statusMessage: String
     )
 
-    internal fun parseRelevanceVerdict(rawReply: String?): Boolean {
+    /**
+     * #597 B1 相關性審查三態結果：只有明確 `{"relevant": false}` 才是 Reject；
+     * 空白／非 JSON／缺欄位一律 Unparseable 且視為通過（fail-open），避免 AI 供應商單點故障靜默吞掉推播。
+     */
+    internal sealed class RelevanceVerdict {
+        object Pass : RelevanceVerdict()
+        object Reject : RelevanceVerdict()
+        data class Unparseable(val reason: String) : RelevanceVerdict()
+    }
+
+    internal fun parseRelevanceVerdict(rawReply: String?): RelevanceVerdict {
         val trimmed = rawReply?.trim().orEmpty()
-        if (trimmed.isBlank()) return false
+        if (trimmed.isBlank()) return RelevanceVerdict.Unparseable("empty reply")
         val start = trimmed.indexOf('{')
         val end = trimmed.lastIndexOf('}')
-        if (start < 0 || end <= start) return false
+        if (start < 0 || end <= start) return RelevanceVerdict.Unparseable("no json object")
         val obj = runCatching { JsonParser.parseString(trimmed.substring(start, end + 1)).asJsonObject }.getOrNull()
-            ?: return false
-        return obj.get("relevant")?.takeIf { !it.isJsonNull }?.asBoolean == true
+            ?: return RelevanceVerdict.Unparseable("invalid json")
+        val relevant = obj.get("relevant")?.takeIf { !it.isJsonNull }
+            ?: return RelevanceVerdict.Unparseable("missing relevant field")
+        val parsed = runCatching { relevant.asBoolean }.getOrNull()
+            ?: return RelevanceVerdict.Unparseable("non-boolean relevant field")
+        return if (parsed) RelevanceVerdict.Pass else RelevanceVerdict.Reject
     }
 
     /**
@@ -244,6 +258,18 @@ object DigestComposer {
         return kwMatch || (within24h && item.domainScore >= 10)
     }
 
+    /** #597 B2 診斷用錯誤彙整：以「主題A: err1；主題B: err2」呈現，讓診斷面板看得出是哪個主題失敗 */
+    internal fun buildAggregatedLastError(baseError: String?, topicErrors: Map<String, String>): String? {
+        if (topicErrors.isEmpty()) return baseError?.takeIf { it.isNotBlank() }
+        return buildString {
+            if (!baseError.isNullOrBlank()) {
+                append(baseError)
+                append("；")
+            }
+            append(topicErrors.entries.joinToString("；") { "${it.key}: ${it.value}" })
+        }.takeIf { it.isNotBlank() }
+    }
+
     /** 執行一輪主動情報規劃→查詢（AI / Google News RSS）→去重→相關性過濾→摘要（forceManual=true 供設定頁「立即查詢」預覽） */
     suspend fun runIntelCycle(
         ctx: Context,
@@ -265,6 +291,7 @@ object DigestComposer {
         val dao = AppDatabaseHolder.db(appCtx).watchTopicDao()
         val novelItems = mutableListOf<TopicIntelItem>()
         var lastError: String? = null
+        val topicErrors = linkedMapOf<String, String>()
         var queriedCount = planned.size
 
         if (tokenSaver) {
@@ -273,7 +300,8 @@ object DigestComposer {
                 val topic = plan.topic
                 val rssRes = GoogleNewsRssEngine.fetchSearchFeed(plan.queryString, maxItems = 4, nowMs = nowMs)
                 if (rssRes.errorMessage != null) {
-                    lastError = rssRes.errorMessage
+                    // #597 B2 逐主題彙整，診斷面板可看出是哪個主題失敗
+                    topicErrors[topic.label] = rssRes.errorMessage
                 }
                 val passed = rssRes.items.filter { ruleBasedRelevancePass(it, topic.label, topic.queryHint, nowMs) }.take(3)
                 if (passed.isEmpty()) {
@@ -312,7 +340,10 @@ object DigestComposer {
             }
             if (novelItems.isEmpty() && geoItems.isEmpty()) {
                 val msg = lastError ?: "省 Token 降級模式：近期無新資訊。"
-                PhantomPrefs.recordProactiveIntelRun(appCtx, queriedCount, 0, lastError, nowMs)
+                PhantomPrefs.recordProactiveIntelRun(
+                    appCtx, queriedCount, 0, buildAggregatedLastError(lastError, topicErrors), nowMs,
+                    statusMessage = msg
+                )
                 return@withContext IntelCycleResult(null, emptyList(), null, msg)
             }
             if (geoItems.isNotEmpty() && geoHash != null) {
@@ -338,13 +369,17 @@ object DigestComposer {
             }.trim()
 
             val totalResults = novelItems.size + geoItems.size
-            PhantomPrefs.recordProactiveIntelRun(appCtx, queriedCount, totalResults, lastError, nowMs)
+            val statusMsg = "省 Token 降級模式：已整理 $totalResults 則時事與在地頭條（零 AI Token）。"
+            PhantomPrefs.recordProactiveIntelRun(
+                appCtx, queriedCount, totalResults, buildAggregatedLastError(lastError, topicErrors), nowMs,
+                statusMessage = statusMsg
+            )
             val primaryLabel = novelItems.firstOrNull()?.topic?.label ?: "$regionName 頭條"
             return@withContext IntelCycleResult(
                 digestMarkdown = fullDigest,
                 queriedTopicIds = novelItems.map { it.topic.id },
                 primaryTopicLabel = primaryLabel,
-                statusMessage = "省 Token 降級模式：已整理 $totalResults 則時事與在地頭條（零 AI Token）。"
+                statusMessage = statusMsg
             )
         }
 
@@ -381,8 +416,9 @@ object DigestComposer {
                             .take(2)
                     }
                 } else {
-                    lastError = queryRes.exceptionOrNull()?.message
-                    Log.w(TAG, "Grounded query failed for ${topic.label}: $lastError")
+                    val errMsg = queryRes.exceptionOrNull()?.message ?: "grounded query failed"
+                    topicErrors[topic.label] = errMsg
+                    Log.w(TAG, "Grounded query failed for ${topic.label}: $errMsg")
                 }
 
                 val groundedEmpty = rawText.isBlank() ||
@@ -395,7 +431,7 @@ object DigestComposer {
                 if (groundedEmpty) {
                     val rssRes = GoogleNewsRssEngine.fetchSearchFeed(plan.queryString, maxItems = 4, nowMs = nowMs)
                     if (rssRes.errorMessage != null) {
-                        lastError = rssRes.errorMessage
+                        topicErrors[topic.label] = rssRes.errorMessage
                     }
                     val rssItems = rssRes.items.take(3)
                     if (rssItems.isNotEmpty()) {
@@ -442,9 +478,18 @@ object DigestComposer {
                 userPrompt = judgeInput,
                 maxTokens = 150
             )
-            if (!parseRelevanceVerdict(judgeReply)) {
-                dao.updateQueryResult(topic.id, nowMs, topic.lastDigestHash, topic.rawDigest, topic.rawDigestAt)
-                continue
+            when (val verdict = parseRelevanceVerdict(judgeReply)) {
+                RelevanceVerdict.Pass -> Unit
+                is RelevanceVerdict.Unparseable -> {
+                    // #597 B1 fail-open：AI 供應商逾時／非 JSON 回覆時不得靜默丟棄主題
+                    val failOpenMsg = "judge fail-open: ${topic.label}: ${verdict.reason}"
+                    PhantomPrefs.recordProactiveIntelError(appCtx, failOpenMsg, nowMs)
+                    Log.w(TAG, failOpenMsg)
+                }
+                RelevanceVerdict.Reject -> {
+                    dao.updateQueryResult(topic.id, nowMs, topic.lastDigestHash, topic.rawDigest, topic.rawDigestAt)
+                    continue
+                }
             }
 
             dao.updateQueryResult(topic.id, nowMs, digestHash, rawText.take(600), nowMs)
@@ -467,7 +512,10 @@ object DigestComposer {
 
         if (novelItems.isEmpty() && geoItems.isEmpty()) {
             val msg = lastError ?: "近期無新資訊（所有查詢主題皆無實質新進展或未通過相關性審查）。"
-            PhantomPrefs.recordProactiveIntelRun(appCtx, queriedCount, 0, lastError, nowMs)
+            PhantomPrefs.recordProactiveIntelRun(
+                appCtx, queriedCount, 0, buildAggregatedLastError(lastError, topicErrors), nowMs,
+                statusMessage = msg
+            )
             return@withContext IntelCycleResult(null, emptyList(), null, msg)
         }
 
@@ -547,7 +595,10 @@ object DigestComposer {
 
         if (fullDigest.isBlank()) {
             val msg = lastError ?: "近期無新資訊（AI 摘要判定無實質新進展）。"
-            PhantomPrefs.recordProactiveIntelRun(appCtx, queriedCount, 0, lastError, nowMs)
+            PhantomPrefs.recordProactiveIntelRun(
+                appCtx, queriedCount, 0, buildAggregatedLastError(lastError, topicErrors), nowMs,
+                statusMessage = msg
+            )
             return@withContext IntelCycleResult(null, emptyList(), null, msg)
         }
 
@@ -556,13 +607,17 @@ object DigestComposer {
         }
 
         val totalResults = includedNovelCount + geoItems.size
-        PhantomPrefs.recordProactiveIntelRun(appCtx, queriedCount, totalResults, lastError, nowMs)
+        val finalStatusMsg = "已整理 $includedNovelCount 個關注主題與 ${geoItems.size} 則在地頭條。"
+        PhantomPrefs.recordProactiveIntelRun(
+            appCtx, queriedCount, totalResults, buildAggregatedLastError(lastError, topicErrors), nowMs,
+            statusMessage = finalStatusMsg
+        )
         val primaryLabel = includedPrimaryLabel ?: "$regionName 頭條"
         IntelCycleResult(
             digestMarkdown = fullDigest,
             queriedTopicIds = includedTopicIds,
             primaryTopicLabel = primaryLabel,
-            statusMessage = "已整理 $includedNovelCount 個關注主題與 ${geoItems.size} 則在地頭條。"
+            statusMessage = finalStatusMsg
         )
     }
 

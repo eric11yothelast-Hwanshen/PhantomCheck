@@ -36,6 +36,10 @@ class PhantomApplication : Application() {
             try {
                 runCatching { com.phantom.checker.service.BriefingScheduler.rescheduleAll(ctx) }
                 runCatching { com.phantom.checker.service.CalendarInsightScheduler.scheduleOrUpdate(ctx) }
+                // #597 A1 排程自癒：關注主題萃取與主動情報週期工作在 App 重啟後自動補回（兩者皆冪等，
+                // 總開關關閉時內部自行 cancel；force-stop 後 WorkManager 停擺屬 OS 限制，需再次啟動 App 才自癒）
+                runCatching { com.phantom.checker.service.WatchTopicEngine.syncSchedule(ctx) }
+                runCatching { com.phantom.checker.service.ProactiveIntelScheduler.syncSchedule(ctx) }
                 runCatching { com.phantom.checker.service.DiaryPolicy.schedule(ctx) }
                 runCatching { com.phantom.checker.service.DiaryPolicy.maybeCatchUp(ctx) }
                 runCatching { com.phantom.checker.widget.WidgetUpdater.ensurePeriodicBackupScheduled(ctx) }

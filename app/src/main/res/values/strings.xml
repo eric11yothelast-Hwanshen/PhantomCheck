@@ -2337,6 +2337,11 @@
     <string name="watch_topic_s_74af95">Manual</string>
     <string name="watch_topic_s_224aed">Confirmed</string>
     <string name="watch_topic_s_b41c4a">Query: %1$s</string>
+    <!-- #597 Watch topic UX: candidate hint, last query time, master-switch warning -->
+    <string name="watch_topic_candidate_not_pushable">Candidate topics are not pushed; confirm to include them in queries</string>
+    <string name="watch_topic_last_query">Last checked: %1$s</string>
+    <string name="watch_topic_never_queried">Not checked yet</string>
+    <string name="watch_topic_master_off_warning">Proactive Intel is off; watch topics will not be queried or pushed</string>
     <string name="watch_topic_s_f67922">Confirmed \"%1$s\"</string>
     <string name="common_confirm">Confirm</string>
     <string name="watch_topic_s_9e7770">Edit query</string>
@@ -3122,6 +3127,8 @@
     <string name="proactive_intel_diag_saver_degraded">Degraded (1x/day, zero AI tokens)</string>
     <string name="proactive_intel_diag_saver_normal">Normal</string>
     <string name="proactive_intel_diag_topics">Confirmed watch topics: %1$d</string>
+    <string name="proactive_intel_diag_status">Status summary: %1$s</string>
+    <string name="proactive_intel_diag_no_status">None yet</string>
     <string name="proactive_intel_diag_last_run">Last run: %1$s</string>
     <string name="proactive_intel_diag_never">Never</string>
     <string name="proactive_intel_diag_counts">Last cycle: %1$d queried · %2$d results</string>

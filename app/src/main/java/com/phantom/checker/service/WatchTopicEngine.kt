@@ -221,7 +221,7 @@ object WatchTopicEngine {
         val reason: String
     )
 
-    /** 依總開關排程或取消每日萃取 worker（CONNECTED＋battery-not-low、ExistingPeriodicWorkPolicy.KEEP） */
+    /** 依總開關排程或取消每日萃取 worker（CONNECTED＋battery-not-low、ExistingPeriodicWorkPolicy.UPDATE，確保工作存在且規格一致） */
     fun syncSchedule(ctx: Context) {
         val appCtx = ctx.applicationContext
         val wm = WorkManager.getInstance(appCtx)
@@ -239,7 +239,7 @@ object WatchTopicEngine {
         val req = PeriodicWorkRequestBuilder<WatchTopicExtractWorker>(24, TimeUnit.HOURS)
             .setConstraints(constraints)
             .build()
-        wm.enqueueUniquePeriodicWork(UNIQUE_WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, req)
+        wm.enqueueUniquePeriodicWork(UNIQUE_WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, req)
     }
 
     /** 組裝萃取素材（全程 Dispatchers.IO；硬排除 privacyTier=sensitive） */

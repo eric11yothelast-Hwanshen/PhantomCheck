@@ -475,7 +475,9 @@ private const val KEY_EXPANDED_SUBCARDS = "settings_expanded_subcards"
         val lastQueriedCount: Int = 0,
         val lastResultCount: Int = 0,
         val lastError: String = "",
-        val lastErrorAtMs: Long = 0L
+        val lastErrorAtMs: Long = 0L,
+        /** #597 B3 診斷面板「狀態摘要」：本輪執行的結果摘要（成功或無新資訊皆會記錄） */
+        val lastStatusMessage: String = ""
     )
 
     fun recordProactiveIntelRun(
@@ -483,12 +485,16 @@ private const val KEY_EXPANDED_SUBCARDS = "settings_expanded_subcards"
         queriedCount: Int,
         resultCount: Int,
         errorMessage: String? = null,
-        nowMs: Long = System.currentTimeMillis()
+        nowMs: Long = System.currentTimeMillis(),
+        statusMessage: String? = null
     ) {
         val editor = prefs(ctx).edit()
             .putLong("proactive_intel_last_run_ms", nowMs)
             .putInt("proactive_intel_last_queried", queriedCount.coerceAtLeast(0))
             .putInt("proactive_intel_last_results", resultCount.coerceAtLeast(0))
+        if (!statusMessage.isNullOrBlank()) {
+            editor.putString("proactive_intel_last_status", statusMessage.take(200))
+        }
         if (!errorMessage.isNullOrBlank()) {
             editor.putString("proactive_intel_last_error", errorMessage.take(200))
             editor.putLong("proactive_intel_last_error_ms", nowMs)
@@ -514,7 +520,8 @@ private const val KEY_EXPANDED_SUBCARDS = "settings_expanded_subcards"
             lastQueriedCount = p.getInt("proactive_intel_last_queried", 0),
             lastResultCount = p.getInt("proactive_intel_last_results", 0),
             lastError = p.getString("proactive_intel_last_error", "").orEmpty(),
-            lastErrorAtMs = p.getLong("proactive_intel_last_error_ms", 0L)
+            lastErrorAtMs = p.getLong("proactive_intel_last_error_ms", 0L),
+            lastStatusMessage = p.getString("proactive_intel_last_status", "").orEmpty()
         )
     }
 

@@ -76,6 +76,10 @@ fun WatchTopicManagerDialog(
                 it.status == WatchTopicEntity.STATUS_ACTIVE
         }
     }
+    // #597 C3 總開關關閉且已有主題時，於對話框頂部警示（候選與既有主題都不會被查詢）
+    val masterSwitchOn = remember(topics) {
+        com.phantom.checker.util.PhantomPrefs.isProactiveIntelEnabled(appCtx)
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -96,6 +100,20 @@ fun WatchTopicManagerDialog(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                if (!masterSwitchOn && topics.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.warning.copy(alpha = 0.14f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = stringResource(R.string.watch_topic_master_off_warning),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.warning,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
                 if (pendingCandidatesCount > 0) {
                     Button(
                         onClick = {
@@ -256,6 +274,29 @@ fun WatchTopicManagerDialog(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (isCandidate) {
+                                        // #597 C1 候選卡說明：不會被推播，需按確認才納入查詢
+                                        Text(
+                                            text = stringResource(R.string.watch_topic_candidate_not_pushable),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    // #597 C2 上次查詢時間：區分「沒查」與「查了沒新聞」（沿用常數化時間工具）
+                                    Text(
+                                        text = if (topic.lastQueryAt > 0L) {
+                                            stringResource(
+                                                R.string.watch_topic_last_query,
+                                                com.phantom.checker.util.PhantomPrefs.formatMessageTime(
+                                                    ctx, topic.lastQueryAt, includeDate = true
+                                                )
+                                            )
+                                        } else {
+                                            stringResource(R.string.watch_topic_never_queried)
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     FlowRow(
                                         horizontalArrangement = Arrangement.spacedBy(4.dp),
