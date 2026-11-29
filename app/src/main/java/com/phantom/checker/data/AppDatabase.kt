@@ -332,28 +332,47 @@ data class RangeRiskStatsRow(
     val unanalyzed: Int
 )
 
+/**
+ * #632 一致性修復：統計卡（statsOverview）與各分類 paged 查詢共用同一個「只算外來訊息」條件。
+ * 抽成編譯期常數，避免日後再次漂移（原本 unreadPaged 缺 isOwn，導致「清單空但統計 13」）。
+ */
+internal object MessageSql {
+    const val INCOMING_ONLY = "isOwn = 0"
+}
+
 @Dao
 interface MessageDao {
+    /**
+     * 全量分頁（不可加 isOwn 條件）：DesktopLinkClient 歷史同步與 AI 近期寄件者需要含自己送出的訊息。
+     */
     @Query("SELECT * FROM messages ORDER BY timestamp DESC LIMIT :limit OFFSET :offset")
     suspend fun paged(limit: Int, offset: Int): List<MessageEntity>
 
-    @Query("SELECT * FROM messages WHERE isRead = 0 ORDER BY timestamp DESC LIMIT :limit OFFSET :offset")
+    @Query("SELECT * FROM messages WHERE " + MessageSql.INCOMING_ONLY + " AND isRead = 0 ORDER BY timestamp DESC LIMIT :limit OFFSET :offset")
     suspend fun unreadPaged(limit: Int, offset: Int): List<MessageEntity>
 
-    @Query("SELECT * FROM messages WHERE isStarred = 1 ORDER BY timestamp DESC LIMIT :limit OFFSET :offset")
+    @Query("SELECT * FROM messages WHERE " + MessageSql.INCOMING_ONLY + " AND isStarred = 1 ORDER BY timestamp DESC LIMIT :limit OFFSET :offset")
     suspend fun starredPaged(limit: Int, offset: Int): List<MessageEntity>
 
     @Query("SELECT * FROM messages WHERE isOwn = 0 AND riskLabel = 'scam' ORDER BY timestamp DESC LIMIT :limit OFFSET :offset")
     suspend fun scamsPaged(limit: Int, offset: Int): List<MessageEntity>
 
-    @Query("SELECT * FROM messages WHERE isFiltered = 1 ORDER BY timestamp DESC LIMIT :limit OFFSET :offset")
+    @Query("SELECT * FROM messages WHERE " + MessageSql.INCOMING_ONLY + " AND isFiltered = 1 ORDER BY timestamp DESC LIMIT :limit OFFSET :offset")
     suspend fun filteredPaged(limit: Int, offset: Int): List<MessageEntity>
 
-    @Query("SELECT * FROM messages WHERE id IN (SELECT relatedMessageId FROM notes WHERE relatedMessageId IS NOT NULL) ORDER BY timestamp DESC LIMIT :limit OFFSET :offset")
+    @Query("SELECT * FROM messages WHERE " + MessageSql.INCOMING_ONLY + " AND id IN (SELECT relatedMessageId FROM notes WHERE relatedMessageId IS NOT NULL) ORDER BY timestamp DESC LIMIT :limit OFFSET :offset")
     suspend fun notedPaged(limit: Int, offset: Int): List<MessageEntity>
 
-    @Query("SELECT * FROM messages WHERE id IN (SELECT relatedMessageId FROM todos WHERE relatedMessageId IS NOT NULL) ORDER BY timestamp DESC LIMIT :limit OFFSET :offset")
+    @Query("SELECT * FROM messages WHERE " + MessageSql.INCOMING_ONLY + " AND id IN (SELECT relatedMessageId FROM todos WHERE relatedMessageId IS NOT NULL) ORDER BY timestamp DESC LIMIT :limit OFFSET :offset")
     suspend fun todoedPaged(limit: Int, offset: Int): List<MessageEntity>
+
+    /** #632 矛盾診斷（僅 BuildConfig.DEBUG 呼叫）：未讀原始筆數（含自己送出） */
+    @Query("SELECT COUNT(*) FROM messages WHERE isRead = 0")
+    suspend fun unreadCountRaw(): Int
+
+    /** #632 矛盾診斷：未讀且為外來訊息（與 statsOverview／unreadPaged 同條件） */
+    @Query("SELECT COUNT(*) FROM messages WHERE isRead = 0 AND " + MessageSql.INCOMING_ONLY)
+    suspend fun unreadCountIncoming(): Int
 
     @Query("SELECT DISTINCT relatedMessageId FROM notes WHERE relatedMessageId IS NOT NULL")
     suspend fun notedMessageIds(): List<Long>

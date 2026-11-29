@@ -369,8 +369,30 @@ private fun mapLegacyTabExtra(raw: String?): Pair<MainTab, InsightSubTab?>? = wh
     else -> null
 }
 
-private fun isNotificationListenerEnabled(context: Context): Boolean {
-    return NotificationManagerCompat.getEnabledListenerPackages(context)
+/**
+ * #632 矛盾根因診斷（僅 debug build）：在同一個交易快照下 dump
+ * statsOverview 未讀數、unreadPaged raw count、filter 來源、時間戳與資料庫版本。
+ * Release 不會呼叫，零成本。
+ */
+private suspend fun logUnreadMismatch(
+    dao: com.phantom.checker.data.MessageDao,
+    filter: MessageFilter,
+    statsUnread: Int,
+    db: com.phantom.checker.data.AppDatabase
+) {
+    val raw = runCatching { dao.unreadCountRaw() }.getOrDefault(-1)
+    val incoming = runCatching { dao.unreadCountIncoming() }.getOrDefault(-1)
+    val dbVersion = runCatching { db.openHelper.readableDatabase.version }.getOrDefault(-1)
+    android.util.Log.d(
+        "PhantomUnreadDiag",
+        "ts=${System.currentTimeMillis()} filter=$filter statsUnread=$statsUnread " +
+            "pagedRows=0 rawUnread=$raw incomingUnread=$incoming dbVersion=$dbVersion " +
+            "sql=[SELECT * FROM messages WHERE isOwn=0 AND isRead=0 ORDER BY timestamp DESC] " +
+            "snapshot=Room.withTransaction"
+    )
+}
+
+private fun isNotificationListenerEnabled(context: Context): Boolean {    return NotificationManagerCompat.getEnabledListenerPackages(context)
         .contains(context.packageName)
 }
 
@@ -742,9 +764,11 @@ private fun PhantomCheckApp(
         }
     }
 
-    suspend fun queryFilteredPage(offset: Int): List<MessageEntity> = withContext(Dispatchers.IO) {
-        val dao = AppDatabaseHolder.db(appCtx).messageDao()
-        when (val f = activeFilter) {
+    // #632 統一快照：統計卡與清單在同一個 Room 交易內讀取，避免時序錯位造成「清單空但統計 N」
+    suspend fun queryFilteredPage(
+        offset: Int,
+        dao: com.phantom.checker.data.MessageDao
+    ): List<MessageEntity> = when (val f = activeFilter) {
             MessageFilter.All -> dao.paged(PAGE_SIZE, offset)
             MessageFilter.Unread -> dao.unreadPaged(PAGE_SIZE, offset)
             MessageFilter.Starred -> dao.starredPaged(PAGE_SIZE, offset)
@@ -754,7 +778,6 @@ private fun PhantomCheckApp(
             MessageFilter.Todoed -> dao.todoedPaged(PAGE_SIZE, offset)
             is MessageFilter.Tag -> dao.byTagPaged(f.tag.id, PAGE_SIZE, offset)
         }
-    }
 
     // 依分頁、篩選或搜尋詞載入資料（15s TTL 快取，切換分頁不重複查詢 DB）
     LaunchedEffect(selectedTab, insightSubTab, searchQuery, activeFilter, refreshTrigger) {
@@ -799,7 +822,7 @@ private fun PhantomCheckApp(
                 )
             } else {
                 when (selectedTab) {
-                    MainTab.MESSAGES -> {
+                    MainTab.MESSAGES -> db.withTransaction {
                         val overview = dao.statsOverview(startOfDay)
                         val loadedTags = db.tagDao().all()
                         val loadedTagCounts = db.tagDao().allTagCounts()
@@ -865,7 +888,11 @@ private fun PhantomCheckApp(
                                 appGroups = loadedAppGroups
                             )
                         } else {
-                            val page = queryFilteredPage(0)
+                            val page = queryFilteredPage(0, dao)
+                            // #632 矛盾診斷：同一交易快照下比對統計與清單，僅 debug build 輸出
+                            if (com.phantom.checker.BuildConfig.DEBUG && page.isEmpty() && overview.unread > 0) {
+                                logUnreadMismatch(dao, activeFilter, overview.unread, db)
+                            }
                             val pageTags = if (page.isEmpty()) {
                                 emptyMap()
                             } else {
@@ -2262,7 +2289,12 @@ private fun PhantomCheckApp(
                             if (!isLoadingMore && hasMoreFiltered) {
                                 scope.launch {
                                     isLoadingMore = true
-                                    val next = queryFilteredPage(filteredMessages.size)
+                                    val next = withContext(Dispatchers.IO) {
+                                        queryFilteredPage(
+                                            filteredMessages.size,
+                                            AppDatabaseHolder.db(appCtx).messageDao()
+                                        )
+                                    }
                                     val nextTags = if (next.isEmpty()) {
                                         emptyMap()
                                     } else {
