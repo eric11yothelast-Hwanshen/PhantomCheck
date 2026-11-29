@@ -3,6 +3,47 @@
 本專案遵循 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/) 格式，並採用語意化版本控制。
 This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses Semantic Versioning.
 
+## [5.6.0] - 2026-11-29
+
+- **Tag 比較**：[`v5.5.0...v5.6.0`](https://github.com/eric11yothelast-Hwanshen/PhantomCheck/compare/v5.5.0...v5.6.0)（`versionCode = 65`、`versionName = "5.6.0"`；桌面端 `desktopVersion = "0.11.0"`）
+- **發佈資產**：簽章 `app-release.apk`、`PhantomCheckDesktop-0.11.0-setup.exe`，並附 `.sha256` 校驗。
+
+### 修復
+- **#604／#605／#617 記事與待辦體驗**：記事堆疊卡內文裁切修復；展開 overlay 改由最新記事清單即時解析（刪除後自動收合、無幽靈卡）；待辦排版與系統排程折疊修正。
+- **#619／#622 設定搜尋直達**：`settingsAnchor` 對所有 id 回報位移、進階折疊區先展開再等待錨點捲動；`notify_screen_mode` 與 `desktop_widget_card` 皆完成錨點註冊，同類缺陷不再重演。
+- **#625 批次六修正**：桌面今日快覽小卡還原次螢幕記憶位置改用 `clampToAllMonitors`（不再被夾回主螢幕）；聯絡人時間軸改用穩定唯一 key（同 kind／同毫秒／同內容條目不再撞 key）。
+
+### 新增
+- **#606／#607 懸浮聊天室與桌面設定 IA**：懸浮聊天室標頭可選緊湊／標準、視窗尺寸 S／M／L；桌面設定中心改為六分類 IA（CONNECTION／NOTIFICATIONS／ORB_CHAT／APPEARANCE／SYSTEM／ABOUT）。
+- **#608 訊息引用至 AI 對話**：手機長按單則／多選批次引用（上限 3 則）＋引用 chips＋`QuotePromptTemplate` 唯一模板（`sanitizeForPrompt` 全覆蓋、Token Saver ≤40 字）；桌面訊息卡引用、氣泡引用 chips 與回放卡（`chat.context.fetch`）；Room 24→25 新增 `chat_messages.referencedMessageIds`（非破壞性遷移）。
+- **#609／#610 懸浮球強化**：通知 bubble 內直接回覆（沿用 `QUICK_REPLY_SEND`、離線誠實禁用、錯誤碼浮出、成功本地 echo）；mini chat 引用 chips、本機規則動態建議（最多 4 顆、零 AI token）、圖片附件（`imageDataUri` ≤1MB、超過自動壓縮）。
+- **#611 桌面多螢幕支援**：`notifyScreenMode` 四模式（PRIMARY／FOLLOW_ORB／FOLLOW_MOUSE／EXPLICIT:<deviceId>）、per-device 懸浮球位置記憶、熱插拔防禦（消失螢幕遷移主螢幕、EXPLICIT fallback PRIMARY）。
+- **#612 AI 對話串流輸出**：`chatAssistantStream`（SSE、非 200／非 SSE／斷流自動回退非串流、可取消）；手機與桌面雙視窗打字機漸出＋中斷按鈕；partial 不入庫，中斷時保存已收部分並註記。
+- **#613 聯絡人關係視圖**：訊息／記事待辦／AI 記憶三來源互動時間軸（分頁載入、按日分組）；BYOK 關係摘要（與聊天同一額度帳本、24h 快取、sensitive 記憶硬排除）；入口為聯絡人綁定清單與訊息詳情。
+- **#614 詐騙趨勢儀表板**：本週高風險話術 Top 10（沿用既有 `IndicatorExtractor` 詞庫，僅作消費方）、7 日可疑／詐騙折線、高風險訊息數與涉及 App Top 5（全本機、零 AI token）。
+- **#615 桌面今日快覽小卡**：220×148dp always-on-top 小卡（今日待辦含逾期標色／最新未讀／電量與連線）、可拖曳與 per-device 位置記憶、釘選與關閉、tray 與設定入口（預設關、不搶焦點）。
+
+### 變更
+- **協定（additive）**：`PROTOCOL_VERSION` 維持 2；新增 `chat.context.fetch`／`chat.context.fetch.res`、`chat.stream.chunk`、`chat.stream.end`、`chat.send.cancel`；`ChatSendReq` 新增 `referencedMessageIds`／`imageDataUri`（空值序列化省略），`ChatBubbleDto` 新增 `referencedMessageIds`／`imageDataUri`。
+- **資料庫**：Room schema 24→25（`chat_messages.referencedMessageIds`，非破壞性遷移、舊資料列為空字串）。
+
+### English
+- **Tag Compare**: [`v5.5.0...v5.6.0`](https://github.com/eric11yothelast-Hwanshen/PhantomCheck/compare/v5.5.0...v5.6.0) (`versionCode = 65`, `versionName = "5.6.0"`; Desktop `desktopVersion = "0.11.0"`)
+- **Release Assets**: signed `app-release.apk`, `PhantomCheckDesktop-0.11.0-setup.exe`, plus `.sha256` checksums.
+- **Fixed (#604/#605/#617 notes & to-dos)**: note stack cards no longer clip their body; the expanded overlay resolves from the latest notes list (deleted notes auto-collapse, no ghost card); to-do layout and system-schedule folding were corrected.
+- **Fixed (#619/#622 settings deep-link)**: `settingsAnchor` now reports every id and the advanced section expands before scrolling waits for the anchor; `notify_screen_mode` and `desktop_widget_card` are both registered as anchors so the same defect cannot recur.
+- **Fixed (#625 batch-six follow-ups)**: the widget card restores its secondary-monitor position via `clampToAllMonitors` (no longer pulled back to the primary screen); the contact timeline uses stable unique keys so identical entries can no longer collide and crash.
+- **Added (#606/#607 floating chat & desktop settings IA)**: compact/standard floating-chat headers and S/M/L window sizes; the desktop settings center is reorganized into six categories.
+- **Added (#608 quote to AI chat)**: phone long-press and multi-select quoting (max 3), quote chips and a single shared `QuotePromptTemplate` (fully sanitized, Token Saver ≤40 chars); desktop message-card quoting, bubble quote chips and a replay card (`chat.context.fetch`); Room 24→25 adds `chat_messages.referencedMessageIds` (non-destructive migration).
+- **Added (#609/#610 orb enhancements)**: inline reply inside the notification bubble (existing `QUICK_REPLY_SEND`, honest offline disable, surfaced error codes, local success echo); mini-chat quote chips, local-rule dynamic suggestions (max 4, zero AI tokens) and image attachments (`imageDataUri` ≤1MB with automatic compression).
+- **Added (#611 desktop multi-monitor)**: four `notifyScreenMode` modes (PRIMARY / FOLLOW_ORB / FOLLOW_MOUSE / EXPLICIT:<deviceId>), per-device orb position memory, hot-plug defense (missing screen migrates to primary, EXPLICIT falls back to PRIMARY).
+- **Added (#612 AI streaming)**: `chatAssistantStream` (SSE, automatic non-stream fallback on HTTP/non-SSE/interruption, cancellable); typewriter streaming with a stop button on both phone and the two desktop chat windows; partial text is never persisted, and an interrupted reply is saved with an explicit note.
+- **Added (#613 contact relationship view)**: a paginated timeline merging messages, notes/to-dos and AI memories grouped by day, plus a BYOK relationship summary (same quota ledger as chat, 24-hour cache, sensitive memories hard-excluded), reachable from the contact binding list and message detail.
+- **Added (#614 scam trend dashboard)**: weekly top-10 risky phrases (consuming the existing `IndicatorExtractor` lexicon read-only), a 7-day suspicious/scam line chart, high-risk counts and top-5 involved apps, all computed on-device with zero AI tokens.
+- **Added (#615 desktop today widget card)**: a 220×148dp always-on-top card (today's to-dos with overdue coloring, latest unread, battery and connection), draggable with per-device position memory, pin/close actions, tray and settings entry points (off by default, never steals focus).
+- **Changed (additive protocol)**: `PROTOCOL_VERSION` stays 2; added `chat.context.fetch`/`.res`, `chat.stream.chunk`, `chat.stream.end`, `chat.send.cancel`; `ChatSendReq` gains `referencedMessageIds`/`imageDataUri` (omitted when empty) and `ChatBubbleDto` gains `referencedMessageIds`/`imageDataUri`.
+- **Changed (database)**: Room schema 24→25 (`chat_messages.referencedMessageIds`, non-destructive migration; existing rows default to an empty string).
+
 ## [5.5.0] - 2026-11-29
 
 - **Tag 比較**：[`v5.4.0...v5.5.0`](https://github.com/eric11yothelast-Hwanshen/PhantomCheck/compare/v5.4.0...v5.5.0)（`versionCode = 64`、`versionName = "5.5.0"`；桌面端 `desktopVersion = "0.10.0"`）
