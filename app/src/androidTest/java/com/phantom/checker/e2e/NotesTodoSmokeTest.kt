@@ -41,6 +41,7 @@ class NotesTodoSmokeTest {
         seedBaselinePrefs()
         grantPostNotifications()
         scenario = launchMainActivity()
+        compose.dismissRookieIntroIfShown()
         compose.waitForText(str(R.string.messages_s_d0ea34), timeoutMs = 15_000L)
         compose.onNodeWithContentDescription(str(R.string.common_notes)).performClick()
         compose.waitForText(str(R.string.notes_s_7dff4f))

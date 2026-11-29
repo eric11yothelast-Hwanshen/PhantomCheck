@@ -60,6 +60,7 @@ class CenterStackSmokeTest {
             )
         )
         scenario = launchMainActivity()
+        compose.dismissRookieIntroIfShown()
     }
 
     @After

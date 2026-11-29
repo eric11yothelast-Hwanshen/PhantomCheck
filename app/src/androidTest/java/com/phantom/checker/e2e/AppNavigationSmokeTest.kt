@@ -33,6 +33,7 @@ class AppNavigationSmokeTest {
         seedBaselinePrefs()
         grantPostNotifications()
         scenario = launchMainActivity()
+        compose.dismissRookieIntroIfShown()
     }
 
     @After

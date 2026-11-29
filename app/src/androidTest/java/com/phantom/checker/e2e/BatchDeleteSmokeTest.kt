@@ -60,6 +60,7 @@ class BatchDeleteSmokeTest {
             )
         )
         scenario = launchMainActivity()
+        compose.dismissRookieIntroIfShown()
     }
 
     @After

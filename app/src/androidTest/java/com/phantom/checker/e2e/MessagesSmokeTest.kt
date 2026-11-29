@@ -57,6 +57,7 @@ class MessagesSmokeTest {
             )
         )
         scenario = launchMainActivity()
+        compose.dismissRookieIntroIfShown()
     }
 
     @After
