@@ -3318,4 +3318,21 @@
     <string name="quote_remove">Remove quote</string>
     <string name="quote_limit_reached">Up to %1$d quoted messages</string>
     <string name="chat_stop_generating">Stop</string>
+    <string name="relationship_back">Back</string>
+    <string name="relationship_summary_title">Relationship Summary (AI)</string>
+    <string name="relationship_summary_cached">Cached (24h)</string>
+    <string name="relationship_summary_stale">Stale</string>
+    <string name="relationship_summary_empty_hint">Not generated yet. Generating uses one existing chat quota.</string>
+    <string name="relationship_summary_generate">Generate</string>
+    <string name="relationship_summary_refresh">Refresh</string>
+    <string name="relationship_quota_exceeded">Daily AI quota reached</string>
+    <string name="relationship_summary_failed">Failed to generate summary</string>
+    <string name="relationship_empty">No interactions yet</string>
+    <string name="relationship_loading">Loading…</string>
+    <string name="relationship_load_more">Load more</string>
+    <string name="relationship_entry_note">Note</string>
+    <string name="relationship_entry_todo">To-do</string>
+    <string name="relationship_entry_todo_done">To-do (done)</string>
+    <string name="relationship_entry_memory">AI memory</string>
+    <string name="relationship_view">View relationship</string>
 </resources>

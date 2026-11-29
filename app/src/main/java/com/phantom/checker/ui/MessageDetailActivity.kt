@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -318,6 +319,23 @@ fun MessageDetailScreen(
                         imageVector = Icons.Default.Star,
                         contentDescription = resCtx.getString(R.string.common_star),
                         tint = if (msg.isStarred) MaterialTheme.colorScheme.warning else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = {
+                    resCtx.startActivity(
+                        ContactRelationshipActivity.createIntent(
+                            resCtx,
+                            0L,
+                            msg.sender,
+                            msg.sender,
+                            msg.packageName
+                        )
+                    )
+                }) {
+                    Icon(
+                        imageVector = Icons.Default.Person,
+                        contentDescription = resCtx.getString(R.string.relationship_view),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 IconButton(onClick = { showDeleteConfirm = true }) {

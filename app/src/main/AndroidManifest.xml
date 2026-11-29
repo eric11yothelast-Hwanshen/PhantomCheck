@@ -87,6 +87,9 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
         <activity
+            android:name=".ui.ContactRelationshipActivity"
+            android:exported="false" />
+        <activity
             android:name=".ui.TagManagementActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />

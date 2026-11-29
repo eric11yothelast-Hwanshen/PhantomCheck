@@ -3318,4 +3318,21 @@
     <string name="quote_remove">移除引用</string>
     <string name="quote_limit_reached">引用上限為 %1$d 則</string>
     <string name="chat_stop_generating">中斷</string>
+    <string name="relationship_back">返回</string>
+    <string name="relationship_summary_title">關係摘要（AI）</string>
+    <string name="relationship_summary_cached">24h 內快取</string>
+    <string name="relationship_summary_stale">已過期</string>
+    <string name="relationship_summary_empty_hint">尚未生成。將以時間軸資料生成關係摘要（消耗一次既有聊天額度）。</string>
+    <string name="relationship_summary_generate">生成摘要</string>
+    <string name="relationship_summary_refresh">重新整理</string>
+    <string name="relationship_quota_exceeded">今日 AI 額度已達上限</string>
+    <string name="relationship_summary_failed">摘要生成失敗</string>
+    <string name="relationship_empty">尚無互動紀錄</string>
+    <string name="relationship_loading">載入中…</string>
+    <string name="relationship_load_more">載入更多</string>
+    <string name="relationship_entry_note">記事</string>
+    <string name="relationship_entry_todo">待辦</string>
+    <string name="relationship_entry_todo_done">待辦（已完成）</string>
+    <string name="relationship_entry_memory">AI 記憶</string>
+    <string name="relationship_view">查看關係</string>
 </resources>

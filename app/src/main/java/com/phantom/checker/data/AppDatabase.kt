@@ -615,6 +615,10 @@ interface MessageDao {
     @Query("SELECT * FROM messages WHERE packageName = :packageName AND conversationKey = :conversationKey AND (:beforeTs IS NULL OR timestamp < :beforeTs) ORDER BY timestamp DESC LIMIT :limit")
     suspend fun byConversationKeyset(packageName: String, conversationKey: String, beforeTs: Long?, limit: Int): List<MessageEntity>
 
+    /** #613 聯絡人關係視圖：以 alias／displayName 命中 sender 或 conversationKey，分頁載入（禁全量） */
+    @Query("SELECT * FROM messages WHERE sender IN (:names) OR conversationKey IN (:names) ORDER BY timestamp DESC, id DESC LIMIT :limit OFFSET :offset")
+    suspend fun byContactNamesPaged(names: List<String>, limit: Int, offset: Int): List<MessageEntity>
+
     @Query("UPDATE messages SET isRead = 1 WHERE packageName = :packageName AND conversationKey = :conversationKey AND isRead = 0")
     suspend fun markConversationRead(packageName: String, conversationKey: String)
 

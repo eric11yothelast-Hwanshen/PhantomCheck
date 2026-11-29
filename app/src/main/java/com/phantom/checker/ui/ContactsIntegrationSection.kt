@@ -196,7 +196,20 @@ fun ContactsIntegrationSection(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 displayedAliases.forEach { entry ->
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                ctx.startActivity(
+                                    com.phantom.checker.ui.ContactRelationshipActivity.createIntent(
+                                        ctx,
+                                        entry.id,
+                                        entry.alias,
+                                        entry.displayName,
+                                        entry.packageName
+                                    )
+                                )
+                            }
+                            .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
