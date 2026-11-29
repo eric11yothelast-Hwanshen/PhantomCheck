@@ -1048,6 +1048,12 @@ fun DesktopApp(
                             runCatching { searchFocusRequester.requestFocus() }
                             true
                         }
+                        // #607 Ctrl+, 開啟設定並聚焦搜尋框
+                        ev.isCtrlPressed && ev.key == Key.Comma -> {
+                            activeTab = DesktopTab.SETTINGS
+                            DesktopSettingsFocusBus.requestFocus()
+                            true
+                        }
                         else -> false
                     }
                 },

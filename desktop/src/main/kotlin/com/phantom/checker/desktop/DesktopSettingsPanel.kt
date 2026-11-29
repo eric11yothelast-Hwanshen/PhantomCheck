@@ -38,10 +38,15 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -50,7 +55,22 @@ import kotlin.math.roundToInt
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
-private enum class SettingsSubTab { CONNECTION, SYSTEM, CUSTOMIZE, ABOUT }
+private enum class SettingsSubTab { CONNECTION, NOTIFICATIONS, ORB_CHAT, APPEARANCE, SYSTEM, ABOUT }
+
+/** #607 Ctrl+, 請求聚焦設定搜尋框（DesktopApp → 設定中心）。 */
+object DesktopSettingsFocusBus {
+    val request = mutableStateOf(0)
+    fun requestFocus() {
+        request.value += 1
+    }
+}
+
+/** 舊版 CUSTOMIZE → 新版 APPEARANCE；其餘沿用同名。 */
+private fun parseSettingsSubTab(raw: String?): SettingsSubTab? = when (raw) {
+    null -> null
+    "CUSTOMIZE" -> SettingsSubTab.APPEARANCE
+    else -> runCatching { SettingsSubTab.valueOf(raw) }.getOrNull()
+}
 private val SETTINGS_TIME_FMT = ThreadLocal.withInitial { java.text.SimpleDateFormat("MM/dd HH:mm:ss", java.util.Locale.getDefault()) }
 
 /**
@@ -73,8 +93,10 @@ fun DesktopSettingsCenter(
     val scope = rememberCoroutineScope()
     var subTab by remember { mutableStateOf(SettingsSubTab.CONNECTION) }
     val connScroll = rememberScrollState()
+    val notifScroll = rememberScrollState()
+    val orbChatScroll = rememberScrollState()
+    val appearScroll = rememberScrollState()
     val sysScroll = rememberScrollState()
-    val custScroll = rememberScrollState()
     val aboutScroll = rememberScrollState()
     var checkingUpdate by remember { mutableStateOf(false) }
     var updateStatus by remember { mutableStateOf<String?>(null) }
@@ -165,30 +187,69 @@ fun DesktopSettingsCenter(
     val isTwoColumn = windowClass == DesktopWindowClass.EXPANDED || windowClass == DesktopWindowClass.LARGE
 
     LaunchedEffect(requestedSubTab) {
-        val requested = requestedSubTab ?: return@LaunchedEffect
-        runCatching { SettingsSubTab.valueOf(requested) }.getOrNull()?.let { subTab = it }
+        parseSettingsSubTab(requestedSubTab)?.let { subTab = it }
         onRequestedSubTabConsumed()
     }
 
     LaunchedEffect(subTab) {
         when (subTab) {
             SettingsSubTab.CONNECTION -> connScroll.scrollTo(0)
+            SettingsSubTab.NOTIFICATIONS -> notifScroll.scrollTo(0)
+            SettingsSubTab.ORB_CHAT -> orbChatScroll.scrollTo(0)
+            SettingsSubTab.APPEARANCE -> appearScroll.scrollTo(0)
             SettingsSubTab.SYSTEM -> sysScroll.scrollTo(0)
-            SettingsSubTab.CUSTOMIZE -> custScroll.scrollTo(0)
             SettingsSubTab.ABOUT -> aboutScroll.scrollTo(0)
         }
     }
 
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // #520 Bilingual Settings Search Bar
+        // #520 / #607 Bilingual Settings Search Bar（項目級直達＋2 秒高亮）
         var settingsQuery by remember { mutableStateOf("") }
+        val anchorOffsets = remember { androidx.compose.runtime.mutableStateMapOf<String, Int>() }
+        var highlightId by remember { mutableStateOf<String?>(null) }
+        var pendingScrollId by remember { mutableStateOf<String?>(null) }
+        var sysAdvancedExpanded by rememberSaveable { mutableStateOf(false) }
+        var toastCustomExpanded by rememberSaveable { mutableStateOf(false) }
         val searchHits = remember(settingsQuery) { DesktopSettingsCatalog.search(settingsQuery) }
+        // #607 Ctrl+, 聚焦搜尋框
+        val searchFocusRequester = remember { FocusRequester() }
+        val focusRequest by DesktopSettingsFocusBus.request
+        LaunchedEffect(focusRequest) {
+            if (focusRequest > 0) runCatching { searchFocusRequester.requestFocus() }
+        }
+        LaunchedEffect(subTab, pendingScrollId) {
+            val id = pendingScrollId ?: return@LaunchedEffect
+            // 等待目標分頁完成 layout 並回報錨點位移
+            repeat(3) { androidx.compose.runtime.withFrameNanos { } }
+            val y = anchorOffsets[id]
+            if (y != null) {
+                val scroll = when (subTab) {
+                    SettingsSubTab.CONNECTION -> connScroll
+                    SettingsSubTab.NOTIFICATIONS -> notifScroll
+                    SettingsSubTab.ORB_CHAT -> orbChatScroll
+                    SettingsSubTab.APPEARANCE -> appearScroll
+                    SettingsSubTab.SYSTEM -> sysScroll
+                    SettingsSubTab.ABOUT -> aboutScroll
+                }
+                scroll.animateScrollTo((y - 10).coerceAtLeast(0))
+            }
+            pendingScrollId = null
+        }
+        LaunchedEffect(highlightId) {
+            val id = highlightId ?: return@LaunchedEffect
+            // 命中「進階」區項目時自動展開，2 秒後取消高亮
+            if (id == "backoff_ping" || id == "time_preview" || id == "diag_reset") {
+                sysAdvancedExpanded = true
+            }
+            kotlinx.coroutines.delay(2000)
+            highlightId = null
+        }
         OutlinedTextField(
             value = settingsQuery,
             onValueChange = { settingsQuery = it },
             placeholder = { Text(DesktopStrings.settingsSearchHint) },
             singleLine = true,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().focusRequester(searchFocusRequester)
         )
         if (searchHits.isNotEmpty()) {
             @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -200,7 +261,9 @@ fun DesktopSettingsCenter(
                     FilterChip(
                         selected = false,
                         onClick = {
-                            runCatching { SettingsSubTab.valueOf(hit.subTab) }.getOrNull()?.let { subTab = it }
+                            parseSettingsSubTab(hit.subTab)?.let { subTab = it }
+                            highlightId = hit.id
+                            pendingScrollId = hit.id
                             settingsQuery = ""
                         },
                         label = { Text(DesktopStrings.t(hit.titleZh, hit.titleEn), style = MaterialTheme.typography.labelSmall) }
@@ -228,14 +291,24 @@ fun DesktopSettingsCenter(
                     label = { Text(DesktopStrings.settingsTabConn) }
                 )
                 FilterChip(
+                    selected = subTab == SettingsSubTab.NOTIFICATIONS,
+                    onClick = { subTab = SettingsSubTab.NOTIFICATIONS },
+                    label = { Text(DesktopStrings.settingsTabNotifications) }
+                )
+                FilterChip(
+                    selected = subTab == SettingsSubTab.ORB_CHAT,
+                    onClick = { subTab = SettingsSubTab.ORB_CHAT },
+                    label = { Text(DesktopStrings.settingsTabOrbChat) }
+                )
+                FilterChip(
+                    selected = subTab == SettingsSubTab.APPEARANCE,
+                    onClick = { subTab = SettingsSubTab.APPEARANCE },
+                    label = { Text(DesktopStrings.settingsTabAppearance) }
+                )
+                FilterChip(
                     selected = subTab == SettingsSubTab.SYSTEM,
                     onClick = { subTab = SettingsSubTab.SYSTEM },
                     label = { Text(DesktopStrings.settingsTabSystem) }
-                )
-                FilterChip(
-                    selected = subTab == SettingsSubTab.CUSTOMIZE,
-                    onClick = { subTab = SettingsSubTab.CUSTOMIZE },
-                    label = { Text(DesktopStrings.settingsTabCustom16) }
                 )
                 FilterChip(
                     selected = subTab == SettingsSubTab.ABOUT,
@@ -250,18 +323,24 @@ fun DesktopSettingsCenter(
         val renderSubTab: @Composable (SettingsSubTab) -> Unit = { activeSub ->
             val scrollState = when (activeSub) {
                 SettingsSubTab.CONNECTION -> connScroll
+                SettingsSubTab.NOTIFICATIONS -> notifScroll
+                SettingsSubTab.ORB_CHAT -> orbChatScroll
+                SettingsSubTab.APPEARANCE -> appearScroll
                 SettingsSubTab.SYSTEM -> sysScroll
-                SettingsSubTab.CUSTOMIZE -> custScroll
                 SettingsSubTab.ABOUT -> aboutScroll
             }
             Column(
                 modifier = Modifier.fillMaxSize().verticalScroll(scrollState),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-            when (activeSub) {
-                SettingsSubTab.CONNECTION -> {
+            if (activeSub == SettingsSubTab.CONNECTION) {
+                    SettingsPageHeader(DesktopStrings.settingsTabConn, DesktopStrings.settingsPageConnDesc)
                     // 1. Desktop WSS Server Status + Port + mDNS + Firewall hint
-                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    GlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .settingsAnchor(listOf("server_port"), highlightId, accentColor) { id, y -> anchorOffsets[id] = y }
+                    ) {
                         Column(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(DesktopStrings.serverStatusTitle, style = MaterialTheme.typography.titleMedium, color = tokens.textPrimary)
                             Text(
@@ -338,7 +417,11 @@ fun DesktopSettingsCenter(
                     }
 
                     // 1.5 #487 Windows Firewall Self-Check & One-Click Allow
-                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    GlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .settingsAnchor(listOf("firewall"), highlightId, accentColor) { id, y -> anchorOffsets[id] = y }
+                    ) {
                         Column(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(DesktopStrings.firewallSectionTitle, style = MaterialTheme.typography.titleMedium, color = tokens.textPrimary)
                             val fw = firewallResult
@@ -423,7 +506,11 @@ fun DesktopSettingsCenter(
 
                     // 2. Configure New Phone (QR Code + Single-use 6-digit Pairing Code, 3 min TTL)
                     var showQrDialog by remember { mutableStateOf(false) }
-                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    GlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .settingsAnchor(listOf("qr_pair"), highlightId, accentColor) { id, y -> anchorOffsets[id] = y }
+                    ) {
                         Column(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -475,7 +562,11 @@ fun DesktopSettingsCenter(
                     }
 
                     // 3. Paired Phones List
-                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    GlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .settingsAnchor(listOf("paired_phones"), highlightId, accentColor) { id, y -> anchorOffsets[id] = y }
+                    ) {
                         Column(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text(DesktopStrings.pairedPhonesTitle, style = MaterialTheme.typography.titleMedium, color = tokens.textPrimary)
@@ -516,6 +607,23 @@ fun DesktopSettingsCenter(
                         }
                     }
 
+                    // #607 Auto-connect（自 APPEARANCE 移入 CONNECTION，對齊目錄分類）
+                    GlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .settingsAnchor(listOf("auto_connect"), highlightId, accentColor) { id, y -> anchorOffsets[id] = y }
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text(DesktopStrings.custAutoConnectTitle, style = MaterialTheme.typography.titleSmall, color = tokens.textPrimary, modifier = Modifier.weight(1f))
+                                Switch(
+                                    checked = settings.autoConnectOnStartup,
+                                    onCheckedChange = { v -> DesktopSettingsStore.update { it.copy(autoConnectOnStartup = v) } }
+                                )
+                            }
+                        }
+                    }
+
                     // 4. Server Audit Log
                     GlassCard(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -544,9 +652,14 @@ fun DesktopSettingsCenter(
                     }
                 }
 
-                SettingsSubTab.SYSTEM -> {
+                if (activeSub == SettingsSubTab.SYSTEM) {
+                    SettingsPageHeader(DesktopStrings.settingsTabSystem, DesktopStrings.settingsPageSystemDesc)
                     // 1. Language
-                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    GlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .settingsAnchor(listOf("language"), highlightId, accentColor) { id, y -> anchorOffsets[id] = y }
+                    ) {
                         Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(DesktopStrings.sysLangTitle, style = MaterialTheme.typography.titleSmall, color = tokens.textPrimary)
                             @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -705,8 +818,16 @@ fun DesktopSettingsCenter(
                         }
                     }
 
-                    // 4. Notification Center (#497 Banner / Corner Toast / Floating Assistant / Native / DND)
-                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+                }
+
+                if (activeSub == SettingsSubTab.NOTIFICATIONS) {
+                    SettingsPageHeader(DesktopStrings.settingsTabNotifications, DesktopStrings.settingsPageNotifDesc)
+                    // 4. Notification Center: Banner / Corner Toast（ORB_CHAT 與原生通知另頁）
+                    GlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .settingsAnchor(listOf("banner_settings", "toast_custom"), highlightId, accentColor) { id, y -> anchorOffsets[id] = y }
+                    ) {
                         Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(DesktopStrings.notifCenterTitle, style = MaterialTheme.typography.titleSmall, color = tokens.textPrimary)
 
@@ -776,7 +897,20 @@ fun DesktopSettingsCenter(
                                     steps = 16
                                 )
                                 HorizontalDivider(color = tokens.border)
-                                Text(DesktopStrings.toastCustomizeSection, style = MaterialTheme.typography.titleSmall, color = tokens.textPrimary)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { toastCustomExpanded = !toastCustomExpanded }
+                                        .padding(vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(if (toastCustomExpanded) "▾" else "▸", color = tokens.textSecondary)
+                                    Text(DesktopStrings.toastCustomizeSection, style = MaterialTheme.typography.titleSmall, color = tokens.textPrimary)
+                                }
+                                if (toastCustomExpanded) {
+                                Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
 
                                 // #529 Live preview card reflecting toastWidthDp / toastHeightDp / bg image / scrim / text color / countdown
                                 val previewBgBitmap = remember(settings.toastBgImagePath) {
@@ -1093,6 +1227,56 @@ fun DesktopSettingsCenter(
                                 }
                             }
 
+                            }
+                            }
+                            HorizontalDivider(color = tokens.border)
+                        }
+                    }
+                }
+
+                if (activeSub == SettingsSubTab.ORB_CHAT) {
+                    SettingsPageHeader(DesktopStrings.settingsTabOrbChat, DesktopStrings.settingsPageOrbDesc)
+                    GlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .settingsAnchor(
+                                listOf("floating_orb", "floating_chat_header_size", "floating_chat_win_size"),
+                                highlightId,
+                                accentColor
+                            ) { id, y -> anchorOffsets[id] = y }
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(DesktopStrings.orbChatSectionTitle, style = MaterialTheme.typography.titleSmall, color = tokens.textPrimary)
+
+                            // #606 懸浮聊天室標頭密度與視窗尺寸
+                            Text(DesktopStrings.floatingChatHeaderSizeLabel, style = MaterialTheme.typography.labelSmall, color = tokens.textMuted)
+                            FlowRowCompat {
+                                listOf(
+                                    FloatingChatHeaderSize.COMPACT to DesktopStrings.floatingChatHeaderCompact,
+                                    FloatingChatHeaderSize.STANDARD to DesktopStrings.floatingChatHeaderStandard
+                                ).forEach { (v, label) ->
+                                    FilterChip(
+                                        selected = settings.floatingChatHeaderSize == v,
+                                        onClick = { DesktopSettingsStore.update { it.copy(floatingChatHeaderSize = v) } },
+                                        label = { Text(label) }
+                                    )
+                                }
+                            }
+                            Text(DesktopStrings.floatingChatWinSizeLabel, style = MaterialTheme.typography.labelSmall, color = tokens.textMuted)
+                            FlowRowCompat {
+                                FloatingChatWinSize.entries.forEach { v ->
+                                    val label = when (v) {
+                                        FloatingChatWinSize.SMALL -> DesktopStrings.floatingChatWinSmall
+                                        FloatingChatWinSize.MEDIUM -> DesktopStrings.floatingChatWinMedium
+                                        FloatingChatWinSize.LARGE -> DesktopStrings.floatingChatWinLarge
+                                    }
+                                    FilterChip(
+                                        selected = settings.floatingChatWinSize == v,
+                                        onClick = { DesktopSettingsStore.update { it.copy(floatingChatWinSize = v) } },
+                                        label = { Text(label) }
+                                    )
+                                }
+                            }
                             HorizontalDivider(color = tokens.border)
 
                             // C. Floating Assistant Orb
@@ -1236,6 +1420,18 @@ fun DesktopSettingsCenter(
                             }
 
                             HorizontalDivider(color = tokens.border)
+                        }
+                    }
+                }
+
+                if (activeSub == SettingsSubTab.NOTIFICATIONS) {
+                    GlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .settingsAnchor(listOf("mirror_native_notif", "dnd_schedule"), highlightId, accentColor) { id, y -> anchorOffsets[id] = y }
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(DesktopStrings.notifNativeSectionTitle, style = MaterialTheme.typography.titleSmall, color = tokens.textPrimary)
 
                             // Native OS Tray Notifications & DND
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -1292,8 +1488,16 @@ fun DesktopSettingsCenter(
                         }
                     }
 
+                }
+
+                if (activeSub == SettingsSubTab.SYSTEM) {
+                    SettingsAdvancedSection(expanded = sysAdvancedExpanded, onToggle = { sysAdvancedExpanded = !sysAdvancedExpanded }) {
                     // 5. Backoff + 6. Ping + 7. Preview Length
-                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    GlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .settingsAnchor(listOf("backoff_ping", "time_preview"), highlightId, accentColor) { id, y -> anchorOffsets[id] = y }
+                    ) {
                         Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(DesktopStrings.sysBackoffTitle, style = MaterialTheme.typography.titleSmall, color = tokens.textPrimary)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1327,11 +1531,29 @@ fun DesktopSettingsCenter(
                                     )
                                 }
                             }
+                            HorizontalDivider(color = tokens.border)
+                            Text(DesktopStrings.custTimeFormatTitle, style = MaterialTheme.typography.titleSmall, color = tokens.textPrimary)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(
+                                    selected = settings.use24HourTime,
+                                    onClick = { DesktopSettingsStore.update { it.copy(use24HourTime = true) } },
+                                    label = { Text(DesktopStrings.time24h) }
+                                )
+                                FilterChip(
+                                    selected = !settings.use24HourTime,
+                                    onClick = { DesktopSettingsStore.update { it.copy(use24HourTime = false) } },
+                                    label = { Text(DesktopStrings.time12h) }
+                                )
+                            }
                         }
                     }
 
                     // 8. Config/Cache + 9. Manual Update Check + 10. Diagnostics
-                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    GlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .settingsAnchor(listOf("diag_reset"), highlightId, accentColor) { id, y -> anchorOffsets[id] = y }
+                    ) {
                         Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(DesktopStrings.sysConfigTitle, style = MaterialTheme.typography.titleSmall, color = tokens.textPrimary)
                             Text(DesktopPaths.configDir.absolutePath, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = tokens.textMuted)
@@ -1370,14 +1592,20 @@ fun DesktopSettingsCenter(
                             }
                         }
                     }
+                    }
                 }
 
-                SettingsSubTab.CUSTOMIZE -> {
+                if (activeSub == SettingsSubTab.APPEARANCE) {
+                    SettingsPageHeader(DesktopStrings.settingsTabAppearance, DesktopStrings.settingsPageAppearDesc)
                     var customHexInput by remember(settings.customAccentHex) { mutableStateOf(settings.customAccentHex) }
                     val hexInvalid = customHexInput.isNotBlank() && DesktopPalette.parseHexColor(customHexInput) == null
 
                     // 1. Accent Color (6 presets) + 9. Custom Accent HEX
-                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    GlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .settingsAnchor(listOf("accent_color"), highlightId, accentColor) { id, y -> anchorOffsets[id] = y }
+                    ) {
                         Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(DesktopStrings.custAccentTitle, style = MaterialTheme.typography.titleSmall, color = tokens.textPrimary)
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1428,7 +1656,11 @@ fun DesktopSettingsCenter(
                     }
 
                     // 2. Density + 3. Font Scale + 10. Time Format + 11. Card Corner + 12. Glass Blur + 13. Chat Font Size
-                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    GlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .settingsAnchor(listOf("density_font", "card_glass"), highlightId, accentColor) { id, y -> anchorOffsets[id] = y }
+                    ) {
                         Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(DesktopStrings.custDensityTitle, style = MaterialTheme.typography.titleSmall, color = tokens.textPrimary)
                             @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -1452,20 +1684,6 @@ fun DesktopSettingsCenter(
                                         label = { Text(lbl) }
                                     )
                                 }
-                            }
-                            HorizontalDivider(color = tokens.border)
-                            Text(DesktopStrings.custTimeFormatTitle, style = MaterialTheme.typography.titleSmall, color = tokens.textPrimary)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilterChip(
-                                    selected = settings.use24HourTime,
-                                    onClick = { DesktopSettingsStore.update { it.copy(use24HourTime = true) } },
-                                    label = { Text(DesktopStrings.time24h) }
-                                )
-                                FilterChip(
-                                    selected = !settings.use24HourTime,
-                                    onClick = { DesktopSettingsStore.update { it.copy(use24HourTime = false) } },
-                                    label = { Text(DesktopStrings.time12h) }
-                                )
                             }
                             HorizontalDivider(color = tokens.border)
                             Text(DesktopStrings.custCardCornerTitle, style = MaterialTheme.typography.titleSmall, color = tokens.textPrimary)
@@ -1513,7 +1731,11 @@ fun DesktopSettingsCenter(
                     }
 
                     // 4. Sidebar Width & Collapse + 5. Message Card Style + 6. Mirror Display Mode
-                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    GlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .settingsAnchor(listOf("sidebar_startup", "messages_view_mode"), highlightId, accentColor) { id, y -> anchorOffsets[id] = y }
+                    ) {
                         Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(DesktopStrings.custSidebarTitle, style = MaterialTheme.typography.titleSmall, color = tokens.textPrimary)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1559,7 +1781,11 @@ fun DesktopSettingsCenter(
                     }
 
                     // 7. Background Theme + 8. Animations + 14. Notif Sound + 15. Auto-Connect + 16. Default Startup Tab
-                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    GlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .settingsAnchor(listOf("background_scrim", "light_hc", "anim_mode", "page_transition"), highlightId, accentColor) { id, y -> anchorOffsets[id] = y }
+                    ) {
                         Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(DesktopStrings.custBgThemeTitle, style = MaterialTheme.typography.titleSmall, color = tokens.textPrimary)
                             @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -1728,14 +1954,6 @@ fun DesktopSettingsCenter(
                                 )
                             }
                             HorizontalDivider(color = tokens.border)
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text(DesktopStrings.custAutoConnectTitle, style = MaterialTheme.typography.titleSmall, color = tokens.textPrimary, modifier = Modifier.weight(1f))
-                                Switch(
-                                    checked = settings.autoConnectOnStartup,
-                                    onCheckedChange = { v -> DesktopSettingsStore.update { it.copy(autoConnectOnStartup = v) } }
-                                )
-                            }
-                            HorizontalDivider(color = tokens.border)
                             Text(DesktopStrings.custDefaultTabTitle, style = MaterialTheme.typography.titleSmall, color = tokens.textPrimary)
                             @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
                             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1751,9 +1969,14 @@ fun DesktopSettingsCenter(
                     }
                 }
 
-                SettingsSubTab.ABOUT -> {
+                if (activeSub == SettingsSubTab.ABOUT) {
+                    SettingsPageHeader(DesktopStrings.settingsTabAbout, DesktopStrings.settingsPageAboutDesc)
                     // 1. Version & Protocol Compatibility + Manual Update Check
-                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    GlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .settingsAnchor(listOf("check_updates"), highlightId, accentColor) { id, y -> anchorOffsets[id] = y }
+                    ) {
                         Column(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(DesktopStrings.aboutTitle, style = MaterialTheme.typography.titleMedium, color = tokens.textPrimary)
                             Text(DesktopStrings.versionLabel, style = MaterialTheme.typography.bodyMedium, color = accentColor)
@@ -1773,7 +1996,11 @@ fun DesktopSettingsCenter(
                     }
 
                     // 2. Project Links (Repo / Releases / LICENSE / PRIVACY / DISCLAIMER)
-                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    GlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .settingsAnchor(listOf("about_links"), highlightId, accentColor) { id, y -> anchorOffsets[id] = y }
+                    ) {
                         Column(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(DesktopStrings.aboutLinksTitle, style = MaterialTheme.typography.titleSmall, color = tokens.textPrimary)
                             @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -1844,7 +2071,6 @@ fun DesktopSettingsCenter(
                         }
                     }
                 }
-            }
             Spacer(Modifier.height(12.dp))
         }
         }
@@ -1888,8 +2114,10 @@ fun DesktopSettingsCenter(
                     )
                     listOf(
                         Triple(SettingsSubTab.CONNECTION, DesktopStrings.settingsTabConn, DesktopIcons.Link),
+                        Triple(SettingsSubTab.NOTIFICATIONS, DesktopStrings.settingsTabNotifications, DesktopIcons.Note),
+                        Triple(SettingsSubTab.ORB_CHAT, DesktopStrings.settingsTabOrbChat, DesktopIcons.Chat),
+                        Triple(SettingsSubTab.APPEARANCE, DesktopStrings.settingsTabAppearance, DesktopIcons.Stats),
                         Triple(SettingsSubTab.SYSTEM, DesktopStrings.settingsTabSystem, DesktopIcons.Settings),
-                        Triple(SettingsSubTab.CUSTOMIZE, DesktopStrings.settingsTabCustom16, DesktopIcons.Stats),
                         Triple(SettingsSubTab.ABOUT, DesktopStrings.settingsTabAbout, DesktopIcons.Note)
                     ).forEach { (target, label, icon) ->
                         val selected = subTab == target
@@ -1925,6 +2153,51 @@ fun DesktopSettingsCenter(
                         color = tokens.textMuted,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                     )
+                    // #607 最近調整 3 筆（純本機，點擊直達該項）
+                    HorizontalDivider(color = tokens.border, modifier = Modifier.padding(vertical = 4.dp))
+                    Text(
+                        text = DesktopStrings.settingsRecentTitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = tokens.textMuted,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                    val recentIds = settings.lastAdjusted.split(',').mapNotNull { entry ->
+                        val idx = entry.indexOf('@')
+                        if (idx <= 0) null else entry.substring(0, idx).takeIf { it.isNotBlank() }
+                    }.distinct().take(3)
+                    if (recentIds.isEmpty()) {
+                        Text(
+                            text = DesktopStrings.settingsRecentEmpty,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = tokens.textMuted,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    } else {
+                        recentIds.forEach { id ->
+                            val entry = DesktopSettingsCatalog.entries.firstOrNull { it.id == id }
+                            if (entry != null) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(tokens.radiusMd))
+                                        .clickable {
+                                            parseSettingsSubTab(entry.subTab)?.let { subTab = it }
+                                            highlightId = id
+                                            pendingScrollId = id
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                                ) {
+                                    Text(
+                                        text = DesktopStrings.t(entry.titleZh, entry.titleEn),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = tokens.textSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
                 Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                     renderSettingsContent()
@@ -1932,6 +2205,86 @@ fun DesktopSettingsCenter(
             }
         } else {
             renderSettingsContent()
+        }
+    }
+}
+
+/**
+ * #607 項目級錨點：回報卡片在滾動容器內的位移，並在搜尋命中時以 2 秒高亮外框標示。
+ */
+private fun Modifier.settingsAnchor(
+    ids: List<String>,
+    highlightId: String?,
+    accent: Color,
+    onMeasured: (String, Int) -> Unit
+): Modifier = this
+    .onGloballyPositioned { coords ->
+        onMeasured(ids.first(), coords.positionInParent().y.roundToInt())
+    }
+    .then(
+        if (highlightId != null && ids.contains(highlightId)) {
+            Modifier.border(2.dp, accent, RoundedCornerShape(20.dp))
+        } else {
+            Modifier
+        }
+    )
+
+/** FlowRow 精簡包裝（統一 8/6dp 間距）。 */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun FlowRowCompat(content: @Composable androidx.compose.foundation.layout.FlowRowScope.() -> Unit) {
+    androidx.compose.foundation.layout.FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        content = content
+    )
+}
+
+/** #607 每頁頂部頁標＋一行描述（Microsoft Learn 設定分組／層級指引）。 */
+@Composable
+private fun SettingsPageHeader(title: String, description: String) {
+    val tokens = LocalDesktopTokens.current
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
+        Text(description, style = MaterialTheme.typography.labelSmall, color = tokens.textMuted)
+    }
+}
+
+/** #607 進階折疊區（KDE「Simple by default」）：預設收合、可被搜尋自動展開。 */
+@Composable
+private fun SettingsAdvancedSection(
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val tokens = LocalDesktopTokens.current
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable { onToggle() }
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(if (expanded) "▾" else "▸", color = tokens.textSecondary)
+            Text(DesktopStrings.settingsAdvancedTitle, style = MaterialTheme.typography.titleSmall, color = tokens.textPrimary)
+            Text(
+                DesktopStrings.settingsAdvancedHint,
+                style = MaterialTheme.typography.labelSmall,
+                color = tokens.textMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (expanded) {
+            Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                content()
+            }
         }
     }
 }
