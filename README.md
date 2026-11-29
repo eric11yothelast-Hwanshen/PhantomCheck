@@ -51,6 +51,11 @@ Before use, please read the [Privacy Policy (PRIVACY.md)](PRIVACY.md) and [Discl
 
 For the complete changelog, see [CHANGELOG.md](CHANGELOG.md).
 
+### v5.6.4 Release Highlights (versionCode 70, Desktop 0.12.1, 2026-11-30)
+
+- **Startup Crash Fix for DB `user_version` 28 (#654, PR #655)**: devices left at Room `user_version` 28 by v6.0.0 crashed on every launch after rolling back to 5.x; `DbDowngradeHelper` now also covers 28→25, dropping the #641 `anchorWeekday` / `anchorMonthDay` columns, with all user messages, notes and to-dos preserved.
+- **中文摘要**：曾安裝 v6.0.0 的裝置（DB `user_version` 28）覆蓋降回 5.x 後每次啟動必閃退；`DbDowngradeHelper` 降級範圍放寬至 28→25，補移除 #641 排程錨定日欄位 `anchorWeekday`／`anchorMonthDay`，訊息／記事／待辦資料全數保留。
+
 ### v5.6.3 Release Highlights (versionCode 69, Desktop 0.12.1, 2026-11-29)
 
 - **Startup Crash Fix after the v6.0.0 Rollback (#651, PR #652)**: devices that had installed v6.0.0 crashed on every launch after upgrading back to the 5.x line, because the Room schema downgrade path (27→25) was missing; `DbDowngradeHelper` now checks `PRAGMA user_version` before Room opens and, on 26–27, downgrades the DB structure back to v25 in a single transaction (drops `scheduled_sends` and the three v6 `task_template` columns, rebuilds the v25 identity), idempotent and non-fatal on failure, preserving all user messages, notes and to-dos.

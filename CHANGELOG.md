@@ -3,6 +3,23 @@
 本專案遵循 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/) 格式，並採用語意化版本控制。
 This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses Semantic Versioning.
 
+## [5.6.4] - 2026-11-30
+
+- **Tag 比較**：[`v5.6.3...v5.6.4`](https://github.com/eric11yothelast-Hwanshen/PhantomCheck/compare/v5.6.3...v5.6.4)（`versionCode = 70`、`versionName = "5.6.4"`；桌面端 `desktopVersion = "0.12.1"`，本版無桌面程式變更）
+- **發佈資產**：簽章 `app-release.apk`、`PhantomCheckDesktop-0.12.1-setup.exe`，並附 `.sha256` 校驗。
+
+### 修復
+- **v6.0.0 殘留 DB `user_version` 28 降級閃退（#654、PR #655）**：曾安裝 v6.0.0 的裝置覆蓋降回 5.x 後啟動即閃退（Room `user_version` 28 的裝置未被降級）；`DbDowngradeHelper` 降級範圍放寬至 28→25，補移除 #641 排程錨定日欄位 `anchorWeekday`／`anchorMonthDay`，訊息／記事／待辦資料全數保留。
+
+### 變更
+- **版號載體（發佈同步）**：`versionCode` 70、`versionName` 5.6.4；桌面端維持 `0.12.1`（本版無桌面程式變更）。
+
+### English
+- **Tag Compare**: [`v5.6.3...v5.6.4`](https://github.com/eric11yothelast-Hwanshen/PhantomCheck/compare/v5.6.3...v5.6.4) (`versionCode = 70`, `versionName = "5.6.4"`; Desktop `desktopVersion = "0.12.1"`, no desktop code changes in this release)
+- **Release Assets**: signed `app-release.apk`, `PhantomCheckDesktop-0.12.1-setup.exe`, plus `.sha256` checksums.
+- **Fixed (#654 / PR #655, startup crash on devices left at DB `user_version` 28 by v6.0.0)**: devices that had run v6.0.0 crashed on every launch after rolling back to 5.x. Downgrade coverage extended to 28→25 (drops the #641 `anchorWeekday` / `anchorMonthDay` columns), all user data preserved.
+- **Version carrier (release sync)**: `versionCode` 70, `versionName` 5.6.4; Desktop stays `0.12.1` (no desktop code changes in this release).
+
 ## [5.6.3] - 2026-11-29
 
 - **Tag 比較**：[`v5.6.2...v5.6.3`](https://github.com/eric11yothelast-Hwanshen/PhantomCheck/compare/v5.6.2...v5.6.3)（`versionCode = 69`、`versionName = "5.6.3"`；桌面端 `desktopVersion = "0.12.1"`，本版無桌面程式變更）
