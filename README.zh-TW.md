@@ -53,6 +53,10 @@ Android 智慧防詐訊息管理 App：在不觸發原 App 已讀的前提下攔
 
 完整變更紀錄請參閱 [CHANGELOG.md](CHANGELOG.md)。
 
+### v5.6.2 更新重點（versionCode 68，桌面端 0.12.1，2026-11-29）
+
+- **v6.0.0 全批回退（#647、#649）**：以 revert 回退 v6.0.0 全批變更（#630–#636、#641、#643 部分、#645），程式內容與 5.6.1 完全一致；`versionCode` 68／桌面端 `0.12.1` 僅為覆蓋升級載體（68>67、0.12.1>0.12.0），供已安裝 v6.0.0 的裝置升級回 5.x 版本線，且 v6.0.0 Release 與 tag 已移除。
+
 ### v5.6.1 更新重點（versionCode 66，桌面端 0.11.1，2026-11-29）
 
 - **桌面端版本常數同步（#628）**：將 `DesktopSettingsStore.CURRENT_DESKTOP_VERSION` 由 `0.10.0` 更新至 `0.11.1`（對齊 `desktopVersion = "0.11.1"`），同步修正啟動畫面（Splash）、設定「關於」頁、`DesktopUpdater` 更新自比對（最新版正確判定 UpToDate）與 HTTP `User-Agent` 版本字串。

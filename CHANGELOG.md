@@ -3,6 +3,23 @@
 本專案遵循 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/) 格式，並採用語意化版本控制。
 This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses Semantic Versioning.
 
+## [5.6.2] - 2026-11-29
+
+- **Tag 比較**：[`v5.6.1...v5.6.2`](https://github.com/eric11yothelast-Hwanshen/PhantomCheck/compare/v5.6.1...v5.6.2)（`versionCode = 68`、`versionName = "5.6.2"`；桌面端 `desktopVersion = "0.12.1"`）
+- **發佈資產**：簽章 `app-release.apk`、`PhantomCheckDesktop-0.12.1-setup.exe`，並附 `.sha256` 校驗。
+
+### 變更
+- **v6.0.0 全批回退（#647）**：以 revert 方式回退 v6.0.0 全批變更（#630–#636、#641、#643 部分、#645 發佈同步），`main` 程式樹回到 `89ae1c3` 基線；本版程式內容與 5.6.1 完全一致，無任何新功能或行為變更。
+- **版號載體說明（#649）**：`versionCode` 68、`versionName` 5.6.2、桌面端 `0.12.1` 僅為覆蓋升級路徑（68>67、0.12.1>0.12.0），讓已安裝 v6.0.0 的裝置以升級方式回到 5.x 版本線並保留資料。
+- **v6.0.0 下架（#649）**：GitHub Release 與 tag `v6.0.0` 已移除，`releases/latest` 回到 `v5.6.1`，本版發佈後即為最新正式版。
+
+### English
+- **Tag Compare**: [`v5.6.1...v5.6.2`](https://github.com/eric11yothelast-Hwanshen/PhantomCheck/compare/v5.6.1...v5.6.2) (`versionCode = 68`, `versionName = "5.6.2"`; Desktop `desktopVersion = "0.12.1"`)
+- **Release Assets**: signed `app-release.apk`, `PhantomCheckDesktop-0.12.1-setup.exe`, plus `.sha256` checksums.
+- **Full v6.0.0 rollback (#647)**: reverted the entire v6.0.0 batch (#630–#636, #641, part of #643, #645 release sync) so `main` returns to the `89ae1c3` baseline; the code in this release is identical to 5.6.1 with no new features or behavior changes.
+- **Version carrier (#649)**: `versionCode` 68, `versionName` 5.6.2 and Desktop `0.12.1` exist only as an overwrite-upgrade path (68>67, 0.12.1>0.12.0) so devices already on v6.0.0 can upgrade back to the 5.x line with data preserved.
+- **v6.0.0 withdrawn (#649)**: the GitHub Release and tag `v6.0.0` were removed, `releases/latest` returned to `v5.6.1`, and this release becomes the latest stable version.
+
 ## [5.6.1] - 2026-11-29
 
 - **Tag 比較**：[`v5.6.0...v5.6.1`](https://github.com/eric11yothelast-Hwanshen/PhantomCheck/compare/v5.6.0...v5.6.1)（`versionCode = 66`、`versionName = "5.6.1"`；桌面端 `desktopVersion = "0.11.1"`）

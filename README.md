@@ -51,6 +51,10 @@ Before use, please read the [Privacy Policy (PRIVACY.md)](PRIVACY.md) and [Discl
 
 For the complete changelog, see [CHANGELOG.md](CHANGELOG.md).
 
+### v5.6.2 Release Highlights (versionCode 68, Desktop 0.12.1, 2026-11-29)
+
+- **Full v6.0.0 Rollback (#647, #649)**: Reverted the entire v6.0.0 batch (#630–#636, #641, part of #643, #645) so the code is identical to 5.6.1; `versionCode` 68 and Desktop `0.12.1` exist only as an overwrite-upgrade carrier (68>67, 0.12.1>0.12.0) for devices already on v6.0.0, and the v6.0.0 Release and tag were removed.
+
 ### v5.6.1 Release Highlights (versionCode 66, Desktop 0.11.1, 2026-11-29)
 
 - **Desktop Version Constant Sync (#628)**: Updated `DesktopSettingsStore.CURRENT_DESKTOP_VERSION` from `0.10.0` to `0.11.1` (matching `desktopVersion = "0.11.1"`), fixing the splash screen version, Settings About label, `DesktopUpdater` self-comparison (up-to-date detection), and HTTP `User-Agent` headers.
