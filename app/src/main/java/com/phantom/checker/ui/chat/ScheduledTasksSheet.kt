@@ -211,6 +211,8 @@ fun ScheduledTasksSheet(
     var manualQuery by remember { mutableStateOf(TaskTemplateEntity.QUERY_MESSAGES_DIGEST) }
     var manualTime by remember { mutableStateOf("09:00") }
     var manualNetwork by remember { mutableStateOf(PhantomPrefs.isScheduledTaskNetworkEnabled(appCtx)) }
+    var manualAnchorWeekday by remember { mutableStateOf(1) }
+    var manualAnchorMonthDay by remember { mutableStateOf("1") }
     var globalNetwork by remember { mutableStateOf(PhantomPrefs.isScheduledTaskNetworkEnabled(appCtx)) }
     val exactAllowed = remember { TaskTemplateScheduler.canScheduleExactAlarms(appCtx) }
 
@@ -460,6 +462,29 @@ fun ScheduledTasksSheet(
                         label = { Text(stringResource(R.string.schedule_time_label)) },
                         singleLine = true
                     )
+                    // #641 錨定日選擇器（每週星期幾／每月幾號）
+                    if (manualType == TaskTemplateEntity.TRIGGER_WEEKLY) {
+                        Text(stringResource(R.string.schedule_anchor_weekday))
+                        val weekdayLabels = ctx.resources.getStringArray(R.array.schedule_weekdays)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            weekdayLabels.forEachIndexed { index, name ->
+                                FilterChip(
+                                    selected = manualAnchorWeekday == index + 1,
+                                    onClick = { manualAnchorWeekday = index + 1 },
+                                    label = { Text(name) }
+                                )
+                            }
+                        }
+                    }
+                    if (manualType == TaskTemplateEntity.TRIGGER_MONTHLY) {
+                        OutlinedTextField(
+                            value = manualAnchorMonthDay,
+                            onValueChange = { manualAnchorMonthDay = it.filter { c -> c.isDigit() }.take(2) },
+                            modifier = Modifier.width(160.dp),
+                            label = { Text(stringResource(R.string.schedule_anchor_monthday)) },
+                            singleLine = true
+                        )
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -482,7 +507,11 @@ fun ScheduledTasksSheet(
                                         ).fireAtMillis
                                     } else 0L,
                                     queryKey = manualQuery,
-                                    networkEnabled = manualNetwork
+                                    networkEnabled = manualNetwork,
+                                    anchorWeekday = if (manualType == TaskTemplateEntity.TRIGGER_WEEKLY) manualAnchorWeekday else 0,
+                                    anchorMonthDay = if (manualType == TaskTemplateEntity.TRIGGER_MONTHLY) {
+                                        (manualAnchorMonthDay.toIntOrNull() ?: 1).coerceIn(1, 31)
+                                    } else 0
                                 )
                             )
                         },

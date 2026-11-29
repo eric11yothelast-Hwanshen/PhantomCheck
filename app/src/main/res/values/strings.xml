@@ -3392,6 +3392,25 @@
     <string name="bento_risk">Risk today</string>
     <string name="bento_hub_title">Status center</string>
     <string name="bento_hub_desc">Links, permissions &amp; scam center</string>
+    <string name="schedule_anchor_weekday">Weekday</string>
+    <string name="schedule_anchor_monthday">Day of month</string>
+    <string name="chat_token_estimate">~%1$d tokens</string>
+    <string name="settings_health_title">Health check</string>
+    <string name="settings_health_listener">Notification access</string>
+    <string name="settings_health_shizuku">Shizuku</string>
+    <string name="settings_health_battery">Background keep-alive</string>
+    <string name="settings_health_api">AI key</string>
+    <string name="settings_health_ok">OK</string>
+    <string name="settings_health_fix">Fix</string>
+    <string-array name="schedule_weekdays">
+        <item>Mon</item>
+        <item>Tue</item>
+        <item>Wed</item>
+        <item>Thu</item>
+        <item>Fri</item>
+        <item>Sat</item>
+        <item>Sun</item>
+    </string-array>
     <string name="chat_stop_generating">Stop</string>
     <string name="relationship_back">Back</string>
     <string name="relationship_summary_title">Relationship Summary (AI)</string>

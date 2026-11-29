@@ -359,16 +359,46 @@ object TaskTemplateScheduler {
         if (template.triggerType == TaskTemplateEntity.TRIGGER_INTERVAL) return null
         val nowZdt = Instant.ofEpochMilli(now).atZone(zone)
         val target = BriefingScheduler.parseHHmm(template.triggerTime, fallback = LocalTime.of(9, 0))
-        var next = nowZdt.toLocalDate().atTime(target).atZone(zone)
-        var guard = 0
-        while (!next.isAfter(nowZdt) && guard++ < 400) {
-            next = when (template.triggerType) {
-                TaskTemplateEntity.TRIGGER_WEEKLY -> next.plusWeeks(1)
-                TaskTemplateEntity.TRIGGER_MONTHLY -> next.plusMonths(1)
-                else -> next.plusDays(1)
+
+        fun at(date: java.time.LocalDate): ZonedDateTime = date.atTime(target).atZone(zone)
+
+        return when (template.triggerType) {
+            TaskTemplateEntity.TRIGGER_WEEKLY -> {
+                val wantedWeekday = template.anchorWeekday.takeIf { it in 1..7 }
+                var date = nowZdt.toLocalDate()
+                var guard = 0
+                var candidate = at(date)
+                while (guard++ < 400) {
+                    if ((wantedWeekday == null || date.dayOfWeek.value == wantedWeekday) && candidate.isAfter(nowZdt)) break
+                    date = date.plusDays(1)
+                    candidate = at(date)
+                }
+                candidate.toInstant().toEpochMilli()
+            }
+            TaskTemplateEntity.TRIGGER_MONTHLY -> {
+                val wantedDay = template.anchorMonthDay.takeIf { it in 1..31 }
+                var monthStart = nowZdt.toLocalDate().withDayOfMonth(1)
+                var guard = 0
+                var candidate = at(clampMonthDay(monthStart, wantedDay ?: nowZdt.dayOfMonth))
+                while (guard++ < 36) {
+                    if (candidate.isAfter(nowZdt)) break
+                    monthStart = monthStart.plusMonths(1)
+                    candidate = at(clampMonthDay(monthStart, wantedDay ?: nowZdt.dayOfMonth))
+                }
+                candidate.toInstant().toEpochMilli()
+            }
+            else -> {
+                var candidate = at(nowZdt.toLocalDate())
+                if (!candidate.isAfter(nowZdt)) candidate = at(nowZdt.toLocalDate().plusDays(1))
+                candidate.toInstant().toEpochMilli()
             }
         }
-        return next.toInstant().toEpochMilli()
+    }
+
+    /** 短月（2/4/6/9/11）把錨定日夾到月底，避免 31 號排程整月消失 */
+    private fun clampMonthDay(monthStart: java.time.LocalDate, day: Int): java.time.LocalDate {
+        val maxDay = monthStart.lengthOfMonth()
+        return monthStart.withDayOfMonth(day.coerceIn(1, maxDay))
     }
 
     /** Android 14+ 精確鬧鐘權限是否可用（UI 據此提示誤差） */

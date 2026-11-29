@@ -1769,6 +1769,10 @@ data class TaskTemplateEntity(
     val networkEnabled: Boolean = true,
     /** #633 AI 生成提示詞任務的自訂提示詞（queryKey = ai_prompt 時使用） */
     val customPrompt: String = "",
+    /** #641 每週排程錨定星期（1=週一..7=週日；0=未指定，沿用建立日推算） */
+    val anchorWeekday: Int = 0,
+    /** #641 每月排程錨定日（1..31，短月自動夾到月底；0=未指定） */
+    val anchorMonthDay: Int = 0,
     val queryKey: String = QUERY_MESSAGES_DIGEST, // messages_digest | notes_digest | todos_digest | antifraud_digest | ai_prompt
     val polishEnabled: Boolean = true,
     val deliverTo: String = DELIVER_PROACTIVE_AND_NOTIF, // proactive_chat | proactive_and_notif
@@ -2268,7 +2272,7 @@ interface GroupReportDao {
         GroupReportTargetEntity::class,
         GroupReportEntity::class
     ],
-    version = 27,
+    version = 28,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -2842,6 +2846,13 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** #641 排程錨定日 27→28：每週錨定星期、每月錨定日（非破壞性，既有排程沿用 0 = 原行為） */
+        val MIGRATION_27_28 = object : Migration(27, 28) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `task_template` ADD COLUMN `anchorWeekday` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `task_template` ADD COLUMN `anchorMonthDay` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
         /** #634 排程發送佇列 26→27：新增 scheduled_sends 表（純新增，不動既有資料） */
         val MIGRATION_26_27 = object : Migration(26, 27) {
             override fun migrate(db: SupportSQLiteDatabase) {

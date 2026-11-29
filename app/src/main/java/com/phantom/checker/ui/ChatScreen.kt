@@ -3353,7 +3353,7 @@ fun ChatAssistantTab(
                                     }
                                 }
                                 Column(
-                                    modifier = Modifier.widthIn(max = assistantBubbleMaxWidth),
+                                    modifier = Modifier.fillMaxWidth(),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Row(
@@ -3375,9 +3375,10 @@ fun ChatAssistantTab(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                    PhantomGlassCard(
-                                        glassState = glassState,
+                                    // #641 無邊框全寬編輯排版：AI 回覆不再使用圓角氣泡，長文／表格可吃滿可讀寬度
+                                    Column(
                                         modifier = Modifier
+                                            .fillMaxWidth()
                                             .clip(RoundedCornerShape(bubbleCornerDp.dp))
                                             .combinedClickable(
                                                 onClick = {},
@@ -3388,9 +3389,8 @@ fun ChatAssistantTab(
                                                     )
                                                     onShowMessage(resCtx.getString(R.string.chat_s_ee4465))
                                                 }
-                                            ),
-                                        cornerRadius = bubbleCornerDp.dp,
-                                        contentPadding = 12.dp
+                                            )
+                                            .padding(vertical = 2.dp)
                                     ) {
                                         val thinking = msg.thinkingContent?.takeIf { it.isNotBlank() }
                                         if (thinking != null) {
@@ -6041,8 +6041,17 @@ fun ChatAssistantTab(
             }
         }
 
-        // §4.2 輸入框上方工具列（Provider/模型切換 ＋ 🔍 聯網，單排 LazyRow 不擠壓輸入框）
+        // #641 懸浮膠囊輸入 Dock：雙層毛玻璃（上排模型切換／聯網／Token 預估，下排多行輸入＋發送）
         Spacer(Modifier.height(4.dp))
+        Surface(
+            shape = RoundedCornerShape(26.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = com.phantom.checker.ui.phantomSurfaceAlpha(0.42f)),
+            border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+            shadowElevation = 10.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+        // §4.2 輸入框上方工具列（Provider/模型切換 ＋ 🔍 聯網，單排 LazyRow 不擠壓輸入框）
         LazyRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -6080,6 +6089,15 @@ fun ChatAssistantTab(
                         )
                     },
                     modifier = Modifier.alpha(if (webSearchSupported) 1f else 0.5f)
+                )
+            }
+            // #641 Token 預估（粗估：字元數 / 2，僅供輸入前參考）
+            item(key = "chat_tool_tokens") {
+                Text(
+                    text = stringResource(R.string.chat_token_estimate, (inputText.length / 2).coerceAtLeast(0)),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
                 )
             }
         }
@@ -6158,6 +6176,8 @@ fun ChatAssistantTab(
             ) {
                 Icon(Icons.AutoMirrored.Filled.Send, contentDescription = stringResource(R.string.common_send), modifier = Modifier.size(20.dp))
             }
+        }
+        }
         }
         }
 

@@ -3392,6 +3392,25 @@
     <string name="bento_risk">今日風險</string>
     <string name="bento_hub_title">狀態中心</string>
     <string name="bento_hub_desc">連線、權限與詐騙中心</string>
+    <string name="schedule_anchor_weekday">每週星期</string>
+    <string name="schedule_anchor_monthday">每月幾號（1-31）</string>
+    <string name="chat_token_estimate">約 %1$d tokens</string>
+    <string name="settings_health_title">健康度檢查</string>
+    <string name="settings_health_listener">通知存取</string>
+    <string name="settings_health_shizuku">Shizuku</string>
+    <string name="settings_health_battery">背景保活</string>
+    <string name="settings_health_api">AI 金鑰</string>
+    <string name="settings_health_ok">正常</string>
+    <string name="settings_health_fix">處理</string>
+    <string-array name="schedule_weekdays">
+        <item>一</item>
+        <item>二</item>
+        <item>三</item>
+        <item>四</item>
+        <item>五</item>
+        <item>六</item>
+        <item>日</item>
+    </string-array>
     <string name="chat_stop_generating">中斷</string>
     <string name="relationship_back">返回</string>
     <string name="relationship_summary_title">關係摘要（AI）</string>

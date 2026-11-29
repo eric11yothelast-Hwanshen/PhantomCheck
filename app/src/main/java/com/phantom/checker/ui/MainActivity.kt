@@ -413,7 +413,8 @@ private fun MeHubRow(label: String, icon: ImageVector, onClick: () -> Unit) {
     }
 }
 
-private fun isNotificationListenerEnabled(context: Context): Boolean {    return NotificationManagerCompat.getEnabledListenerPackages(context)
+private fun isNotificationListenerEnabled(context: Context): Boolean {
+    return NotificationManagerCompat.getEnabledListenerPackages(context)
         .contains(context.packageName)
 }
 
