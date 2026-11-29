@@ -6,6 +6,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.TooltipArea
+import androidx.compose.foundation.TooltipPlacement
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,6 +39,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
@@ -60,9 +65,12 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
@@ -1041,8 +1049,10 @@ fun DesktopFloatingAssistantWindow(
     val winY: Int
     when {
         aiExpanded -> {
-            winWDp = 400
-            winHDp = 500
+            // #606 視窗尺寸由設定決定（SMALL/MEDIUM/LARGE），一律 clamp 在 activeMonitor 工作區內
+            val chatWin = settings.floatingChatWinSize
+            winWDp = chatWin.widthDp
+            winHDp = chatWin.heightDp
             winX = (if (isOnRightHalf) orbX + orbWinDp - winWDp else orbX)
                 .coerceIn(activeMonitor.x, (activeMonitor.x + activeMonitor.width - winWDp).coerceAtLeast(activeMonitor.x))
             winY = (if (isOnBottomHalf) orbY + orbWinDp - winHDp else orbY)
@@ -1182,90 +1192,172 @@ fun DesktopFloatingAssistantWindow(
                         .clip(RoundedCornerShape(18.dp))
                         .background(popupBgColor)
                         .border(1.dp, accentColor.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(if (settings.floatingChatHeaderSize == FloatingChatHeaderSize.COMPACT) 6.dp else 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(
+                        if (settings.floatingChatHeaderSize == FloatingChatHeaderSize.COMPACT) 4.dp else 8.dp
+                    )
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(DesktopStrings.floatingAssistantTitle, style = MaterialTheme.typography.titleSmall, color = tokens.textPrimary, fontWeight = FontWeight.SemiBold)
-                            if (serverState.connectedPhones.isNotEmpty()) {
+                    val compactHeader = settings.floatingChatHeaderSize == FloatingChatHeaderSize.COMPACT
+                    val quickPrompts = listOf(
+                        DesktopStrings.t("今日訊息摘要", "Today's summary") to DesktopStrings.t("請摘要我今天的訊息重點與未讀數", "Summarize my messages today and unread count"),
+                        DesktopStrings.t("可疑/詐騙檢查", "Scam check") to DesktopStrings.t("今天有可疑或詐騙訊息嗎？", "Are there any suspicious or scam messages today?"),
+                        DesktopStrings.t("重要待辦", "Action items") to DesktopStrings.t("幫我整理今天訊息中的待辦事項", "Extract action items from today's messages")
+                    )
+                    if (compactHeader) {
+                        // #606 COMPACT 標頭（6+28+4+28+6 = 72dp）：28dp 圖示鈕＋單列 chip rail，
+                        // 會話 chips（take(6)）與三顆建議 prompt 全數保留；STANDARD 可回復舊觀感。
+                        Row(
+                            modifier = Modifier.fillMaxWidth().height(28.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    text = DesktopStrings.syncedWithPhoneChip,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = tokens.success,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(tokens.success.copy(alpha = 0.14f))
-                                        .padding(horizontal = 5.dp, vertical = 2.dp)
+                                    DesktopStrings.floatingAssistantTitle,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = tokens.textPrimary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
                                 )
+                                if (serverState.connectedPhones.isNotEmpty()) {
+                                    Text(
+                                        text = DesktopStrings.syncedWithPhoneChip,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = tokens.success,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(tokens.success.copy(alpha = 0.14f))
+                                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                                    )
+                                }
                             }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                            // #599 A1/A2 標題列四鈕：＋新對話、☰ 會話、開啟 PhantomCheck（原行為不動）、✕
-                            TextButton(
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 2.dp),
-                                onClick = {
+                            Row(horizontalArrangement = Arrangement.spacedBy(0.dp), verticalAlignment = Alignment.CenterVertically) {
+                                CompactHeaderGlyph("＋", DesktopStrings.chatNewSession, tokens) {
                                     drawerOpen = false
                                     pendingDeleteChatId = -1L
                                     DesktopChatState.startNewSession()
                                 }
-                            ) { Text(DesktopStrings.chatNewSession, style = MaterialTheme.typography.labelSmall) }
-                            TextButton(
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 2.dp),
-                                onClick = {
+                                CompactHeaderGlyph("☰", if (drawerOpen) DesktopStrings.chatSessionsTitle else DesktopStrings.chatSessionsDrawerBtn, tokens) {
                                     pendingDeleteChatId = -1L
                                     drawerOpen = !drawerOpen
                                 }
-                            ) {
-                                Text(
-                                    text = if (drawerOpen) DesktopStrings.chatSessionsTitle else DesktopStrings.chatSessionsDrawerBtn,
-                                    style = MaterialTheme.typography.labelSmall
-                                )
+                                CompactHeaderGlyph("⧉", DesktopStrings.trayOpen, tokens) {
+                                    aiExpanded = false
+                                    onOpenMainWindow()
+                                }
+                                CompactHeaderGlyph("✕", DesktopStrings.chatCloseTooltip, tokens) {
+                                    aiExpanded = false
+                                    drawerOpen = false
+                                }
                             }
-                            TextButton(
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 2.dp),
-                                onClick = { aiExpanded = false; onOpenMainWindow() }
-                            ) { Text(DesktopStrings.trayOpen, style = MaterialTheme.typography.labelSmall) }
-                            TextButton(
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 2.dp),
-                                onClick = { aiExpanded = false; drawerOpen = false }
-                            ) { Text("✕", style = MaterialTheme.typography.labelSmall) }
                         }
-                    }
-
-                    // Session switcher row (synced with phone AI Assistant)
-                    if (chatSessions.isNotEmpty()) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(chatSessions.take(6), key = { it.id }) { sess ->
-                                FilterChip(
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            items(chatSessions.take(6), key = { "s${it.id}" }) { sess ->
+                                CompactChip(
                                     selected = sess.id == chatSessionId,
-                                    onClick = {
-                                        DesktopChatState.selectSession(sess.id)
-                                    },
-                                    label = { Text(sess.title.ifBlank { "#${sess.id}" }.take(12), maxLines = 1) }
-                                )
+                                    label = sess.title.ifBlank { "#${sess.id}" }.take(12),
+                                    tokens = tokens,
+                                    accentColor = accentColor
+                                ) { DesktopChatState.selectSession(sess.id) }
+                            }
+                            if (chatSessions.isNotEmpty()) {
+                                item(key = "chip-sep") {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(1.dp)
+                                            .height(18.dp)
+                                            .background(tokens.border)
+                                    )
+                                }
+                            }
+                            items(quickPrompts, key = { "q${it.first}" }) { (label, prompt) ->
+                                CompactChip(
+                                    selected = false,
+                                    label = label,
+                                    tokens = tokens,
+                                    accentColor = accentColor,
+                                    enabled = !chatSending
+                                ) { sendOrQueueChat(prompt) }
                             }
                         }
-                    }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(DesktopStrings.floatingAssistantTitle, style = MaterialTheme.typography.titleSmall, color = tokens.textPrimary, fontWeight = FontWeight.SemiBold)
+                                if (serverState.connectedPhones.isNotEmpty()) {
+                                    Text(
+                                        text = DesktopStrings.syncedWithPhoneChip,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = tokens.success,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(tokens.success.copy(alpha = 0.14f))
+                                            .padding(horizontal = 5.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                // #599 A1/A2 標題列四鈕：＋新對話、☰ 會話、開啟 PhantomCheck（原行為不動）、✕
+                                TextButton(
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                                    onClick = {
+                                        drawerOpen = false
+                                        pendingDeleteChatId = -1L
+                                        DesktopChatState.startNewSession()
+                                    }
+                                ) { Text(DesktopStrings.chatNewSession, style = MaterialTheme.typography.labelSmall) }
+                                TextButton(
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                                    onClick = {
+                                        pendingDeleteChatId = -1L
+                                        drawerOpen = !drawerOpen
+                                    }
+                                ) {
+                                    Text(
+                                        text = if (drawerOpen) DesktopStrings.chatSessionsTitle else DesktopStrings.chatSessionsDrawerBtn,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
+                                TextButton(
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                                    onClick = { aiExpanded = false; onOpenMainWindow() }
+                                ) { Text(DesktopStrings.trayOpen, style = MaterialTheme.typography.labelSmall) }
+                                TextButton(
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                                    onClick = { aiExpanded = false; drawerOpen = false }
+                                ) { Text("✕", style = MaterialTheme.typography.labelSmall) }
+                            }
+                        }
 
-                    // Quick command chips
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val quickPrompts = listOf(
-                            DesktopStrings.t("今日訊息摘要", "Today's summary") to DesktopStrings.t("請摘要我今天的訊息重點與未讀數", "Summarize my messages today and unread count"),
-                            DesktopStrings.t("可疑/詐騙檢查", "Scam check") to DesktopStrings.t("今天有可疑或詐騙訊息嗎？", "Are there any suspicious or scam messages today?"),
-                            DesktopStrings.t("重要待辦", "Action items") to DesktopStrings.t("幫我整理今天訊息中的待辦事項", "Extract action items from today's messages")
-                        )
-                        items(quickPrompts) { (label, prompt) ->
-                            FilterChip(
-                                selected = false,
-                                enabled = !chatSending,
-                                onClick = { sendOrQueueChat(prompt) },
-                                label = { Text(label, style = MaterialTheme.typography.labelSmall) }
-                            )
+                        // Session switcher row (synced with phone AI Assistant)
+                        if (chatSessions.isNotEmpty()) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items(chatSessions.take(6), key = { it.id }) { sess ->
+                                    FilterChip(
+                                        selected = sess.id == chatSessionId,
+                                        onClick = {
+                                            DesktopChatState.selectSession(sess.id)
+                                        },
+                                        label = { Text(sess.title.ifBlank { "#${sess.id}" }.take(12), maxLines = 1) }
+                                    )
+                                }
+                            }
+                        }
+
+                        // Quick command chips
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(quickPrompts) { (label, prompt) ->
+                                FilterChip(
+                                    selected = false,
+                                    enabled = !chatSending,
+                                    onClick = { sendOrQueueChat(prompt) },
+                                    label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                                )
+                            }
                         }
                     }
 
@@ -1764,5 +1856,92 @@ fun DesktopFloatingAssistantWindow(
                 }
             }
         }
+    }
+}
+
+/**
+ * #606 COMPACT 標頭圖示鈕：28dp 觸控、glyph 視覺 16dp 級、保留 contentDescription 與 hover tooltip。
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CompactHeaderGlyph(
+    glyph: String,
+    description: String,
+    tokens: DesktopThemeTokens,
+    onClick: () -> Unit
+) {
+    TooltipArea(
+        tooltip = {
+            Surface(
+                color = tokens.popupBg,
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(1.dp, tokens.border)
+            ) {
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = tokens.textPrimary,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+            }
+        },
+        delayMillis = 450,
+        tooltipPlacement = TooltipPlacement.CursorPoint(offset = DpOffset(10.dp, 14.dp))
+    ) {
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable { onClick() }
+                .semantics { contentDescription = description },
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = glyph,
+                style = MaterialTheme.typography.titleSmall,
+                color = tokens.textSecondary,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+/**
+ * #606 COMPACT chip：固定 28dp 高、labelSmall、padding 收緊（會話／建議 prompt 共用）。
+ */
+@Composable
+private fun CompactChip(
+    selected: Boolean,
+    label: String,
+    tokens: DesktopThemeTokens,
+    accentColor: Color,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .height(28.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (selected) accentColor.copy(alpha = 0.18f) else tokens.surface)
+            .border(
+                1.dp,
+                if (selected) accentColor.copy(alpha = 0.55f) else tokens.border,
+                RoundedCornerShape(8.dp)
+            )
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = when {
+                !enabled -> tokens.textMuted
+                selected -> tokens.accentText
+                else -> tokens.textSecondary
+            },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

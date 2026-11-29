@@ -34,6 +34,15 @@ enum class FloatingHoverAction(val key: String) {
 enum class BgThemePreset(val key: String) { MIDNIGHT("midnight"), AURORA("aurora"), OBSIDIAN("obsidian"), DEEP_OCEAN("deep_ocean") }
 enum class GlassBlurLevel(val key: String) { LOW("low"), MEDIUM("medium"), HIGH("high") }
 enum class ChatFontSize(val key: String, val multiplier: Float) { SMALL("small", 0.9f), STANDARD("standard", 1.0f), LARGE("large", 1.18f) }
+
+// #606 懸浮聊天室標頭密度與視窗尺寸（既有使用者升級後預設 COMPACT / MEDIUM）
+enum class FloatingChatHeaderSize(val key: String) { COMPACT("compact"), STANDARD("standard") }
+
+enum class FloatingChatWinSize(val key: String, val widthDp: Int, val heightDp: Int) {
+    SMALL("small", 360, 460),
+    MEDIUM("medium", 400, 500),
+    LARGE("large", 440, 580)
+}
 enum class PageTransitionStyle(val key: String) {
     FADE("fade"),
     SLIDE_HORIZONTAL("slide_horizontal"),
@@ -154,6 +163,11 @@ data class DesktopSettings(
     // #528 Floating orb hover action customization
     val floatingHoverAction: FloatingHoverAction = FloatingHoverAction.CONNECTION_BATTERY,
     val floatingHoverCustomText: String = "",
+    // #606 懸浮助手聊天室標頭密度與視窗尺寸（additive，舊設定檔缺省即 COMPACT / MEDIUM）
+    val floatingChatHeaderSize: FloatingChatHeaderSize = FloatingChatHeaderSize.COMPACT,
+    val floatingChatWinSize: FloatingChatWinSize = FloatingChatWinSize.MEDIUM,
+    // #607 最近調整（純本機、上限 3，格式 "id@epochMs,id@epochMs,..."）
+    val lastAdjusted: String = "",
     // Window geometry persistence
     val windowX: Int = Int.MIN_VALUE,
     val windowY: Int = Int.MIN_VALUE,
@@ -290,11 +304,74 @@ object DesktopSettingsStore {
                 it.key == p.getProperty("floatingHoverAction", FloatingHoverAction.CONNECTION_BATTERY.key)
             } ?: FloatingHoverAction.CONNECTION_BATTERY,
             floatingHoverCustomText = p.getProperty("floatingHoverCustomText", "").trim().take(40),
+            floatingChatHeaderSize = FloatingChatHeaderSize.entries.firstOrNull {
+                it.key == p.getProperty("floatingChatHeaderSize", FloatingChatHeaderSize.COMPACT.key)
+            } ?: FloatingChatHeaderSize.COMPACT,
+            floatingChatWinSize = FloatingChatWinSize.entries.firstOrNull {
+                it.key == p.getProperty("floatingChatWinSize", FloatingChatWinSize.MEDIUM.key)
+            } ?: FloatingChatWinSize.MEDIUM,
+            lastAdjusted = p.getProperty("lastAdjusted", ""),
             windowX = p.getProperty("windowX", Int.MIN_VALUE.toString()).toIntOrNull() ?: Int.MIN_VALUE,
             windowY = p.getProperty("windowY", Int.MIN_VALUE.toString()).toIntOrNull() ?: Int.MIN_VALUE,
             windowWidth = p.getProperty("windowWidth", "1280").toIntOrNull()?.coerceAtLeast(880) ?: 1280,
             windowHeight = p.getProperty("windowHeight", "820").toIntOrNull()?.coerceAtLeast(560) ?: 820
         )
+    }
+
+    // #607 由前後設定差異推導「最近調整」項目（避免在數十個呼叫點逐一記錄）
+    private fun changedSettingIds(prev: DesktopSettings, next: DesktopSettings): List<String> = buildList {
+        if (prev.serverPort != next.serverPort) add("server_port")
+        if (prev.autoConnectOnStartup != next.autoConnectOnStartup) add("auto_connect")
+        if (prev.language != next.language) add("language")
+        if (prev.autoStart != next.autoStart) add("autostart")
+        if (prev.closeBehavior != next.closeBehavior) add("close_behavior")
+        if (prev.maxReconnectBackoffSec != next.maxReconnectBackoffSec || prev.pingIntervalSec != next.pingIntervalSec) add("backoff_ping")
+        if (prev.previewLength != next.previewLength || prev.use24HourTime != next.use24HourTime) add("time_preview")
+        if (prev.bannerEnabled != next.bannerEnabled || prev.bannerDurationSec != next.bannerDurationSec) add("banner_settings")
+        if (prev.toastEnabled != next.toastEnabled || prev.toastWidthDp != next.toastWidthDp ||
+            prev.toastHeightDp != next.toastHeightDp || prev.toastDurationSec != next.toastDurationSec ||
+            prev.toastMaxLines != next.toastMaxLines || prev.toastBgImagePath != next.toastBgImagePath ||
+            prev.toastTextColorHex != next.toastTextColorHex || prev.toastBgScrimAlpha != next.toastBgScrimAlpha ||
+            prev.toastSoundVolume != next.toastSoundVolume || prev.toastMaxPerMinute != next.toastMaxPerMinute ||
+            prev.toastAggregateMinutes != next.toastAggregateMinutes
+        ) add("toast_custom")
+        if (prev.mirrorMode != next.mirrorMode || prev.nativeNotifications != next.nativeNotifications ||
+            prev.notificationSoundEnabled != next.notificationSoundEnabled
+        ) add("mirror_native_notif")
+        if (prev.dndEnabled != next.dndEnabled || prev.dndStartHour != next.dndStartHour ||
+            prev.dndEndHour != next.dndEndHour || prev.quickDndActive != next.quickDndActive
+        ) add("dnd_schedule")
+        if (prev.floatingOrbSizeDp != next.floatingOrbSizeDp || prev.floatingOrbOpacity != next.floatingOrbOpacity ||
+            prev.floatingSnapToEdge != next.floatingSnapToEdge || prev.floatingHoverAction != next.floatingHoverAction ||
+            prev.floatingClickAction != next.floatingClickAction || prev.floatingAssistantEnabled != next.floatingAssistantEnabled
+        ) add("floating_orb")
+        if (prev.floatingChatHeaderSize != next.floatingChatHeaderSize) add("floating_chat_header_size")
+        if (prev.floatingChatWinSize != next.floatingChatWinSize) add("floating_chat_win_size")
+        if (prev.accentPreset != next.accentPreset || prev.customAccentHex != next.customAccentHex) add("accent_color")
+        if (prev.lightTheme != next.lightTheme || prev.highContrastText != next.highContrastText) add("light_hc")
+        if (prev.animationMode != next.animationMode || prev.animationsEnabled != next.animationsEnabled) add("anim_mode")
+        if (prev.pageTransitionStyle != next.pageTransitionStyle) add("page_transition")
+        if (prev.density != next.density || prev.fontScale != next.fontScale || prev.chatFontSize != next.chatFontSize) add("density_font")
+        if (prev.messageCardCornerDp != next.messageCardCornerDp || prev.glassBlurLevel != next.glassBlurLevel ||
+            prev.messageCardStyle != next.messageCardStyle
+        ) add("card_glass")
+        if (prev.desktopMessagesViewMode != next.desktopMessagesViewMode) add("messages_view_mode")
+        if (prev.bgTheme != next.bgTheme || prev.customBgImagePath != next.customBgImagePath ||
+            prev.surfaceOpacity != next.surfaceOpacity || prev.bgScrimAlpha != next.bgScrimAlpha
+        ) add("background_scrim")
+        if (prev.sidebarWidthDp != next.sidebarWidthDp || prev.sidebarCollapsed != next.sidebarCollapsed ||
+            prev.defaultStartupTab != next.defaultStartupTab
+        ) add("sidebar_startup")
+    }
+
+    private fun mergeRecent(prev: String, ids: List<String>): String {
+        val now = System.currentTimeMillis()
+        val existing = prev.split(',').mapNotNull { entry ->
+            val idx = entry.indexOf('@')
+            if (idx <= 0) null else entry.substring(0, idx) to (entry.substring(idx + 1).toLongOrNull() ?: 0L)
+        }.filter { it.first.isNotBlank() && ids.none { id -> id == it.first } }
+        val merged = ids.map { it to now } + existing
+        return merged.take(3).joinToString(",") { "${it.first}@${it.second}" }
     }
 
     @Synchronized
@@ -309,9 +386,11 @@ object DesktopSettingsStore {
                 rawNext.copy(animationMode = if (rawNext.animationsEnabled) AnimationMode.BALANCED else AnimationMode.POWER_SAVER)
             else -> rawNext
         }
-        _state.value = next
-        DesktopStrings.syncLanguage(next.language)
-        saveToDisk(next)
+        val recentIds = changedSettingIds(prev, next)
+        val finalNext = if (recentIds.isEmpty()) next else next.copy(lastAdjusted = mergeRecent(next.lastAdjusted, recentIds))
+        _state.value = finalNext
+        DesktopStrings.syncLanguage(finalNext.language)
+        saveToDisk(finalNext)
     }
 
     private fun saveToDisk(s: DesktopSettings) {
@@ -397,6 +476,9 @@ object DesktopSettingsStore {
             p.setProperty("desktopMessagesViewMode", s.desktopMessagesViewMode.key)
             p.setProperty("floatingHoverAction", s.floatingHoverAction.key)
             p.setProperty("floatingHoverCustomText", s.floatingHoverCustomText.trim().take(40))
+            p.setProperty("floatingChatHeaderSize", s.floatingChatHeaderSize.key)
+            p.setProperty("floatingChatWinSize", s.floatingChatWinSize.key)
+            p.setProperty("lastAdjusted", s.lastAdjusted)
             p.setProperty("windowX", s.windowX.toString())
             p.setProperty("windowY", s.windowY.toString())
             p.setProperty("windowWidth", s.windowWidth.toString())
