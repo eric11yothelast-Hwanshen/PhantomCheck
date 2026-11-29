@@ -833,7 +833,7 @@ fun DesktopSettingsCenter(
                     GlassCard(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .settingsAnchor(listOf("banner_settings", "toast_custom"), highlightId, accentColor) { id, y -> anchorOffsets[id] = y }
+                            .settingsAnchor(listOf("banner_settings", "toast_custom", "notify_screen_mode"), highlightId, accentColor) { id, y -> anchorOffsets[id] = y }
                     ) {
                         Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(DesktopStrings.notifCenterTitle, style = MaterialTheme.typography.titleSmall, color = tokens.textPrimary)

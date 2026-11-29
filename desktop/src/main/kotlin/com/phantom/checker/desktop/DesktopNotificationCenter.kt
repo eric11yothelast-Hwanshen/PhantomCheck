@@ -1,4 +1,4 @@
-﻿package com.phantom.checker.desktop
+package com.phantom.checker.desktop
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
