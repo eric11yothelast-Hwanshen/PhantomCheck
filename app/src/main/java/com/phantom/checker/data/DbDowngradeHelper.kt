@@ -6,12 +6,17 @@ import android.database.sqlite.SQLiteException
 import android.util.Log
 
 /**
- * #651 v5.6.3：v6.0.0 整批回退後遺留的 Room schema 降級修復（27 → 25，保留資料）。
+ * #651 / #654 v5.6.3+：v6.0.0 整批回退後遺留的 Room schema 降級修復（28 → 25，保留資料）。
  *
- * 背景：v6.0.0（commit 88d7b1c）把 Room schema 由 25 升到 27（`task_template` 新增 v6 三欄、
- * 新增 `scheduled_sends` 表）；#648 回退把程式碼拉回 5.x（version = 25），但曾安裝 v6.0.0 的裝置
- * DB 檔 `user_version` 仍是 27，5.x Room 開啟時版本較新＋identity 不符 → 啟動即拋
- * IllegalStateException（每次啟動必閃退）。
+ * 背景：v6.0.0 把 Room schema 由 25 一路升到 28，相對 5.x 的完整增量共三段：
+ * - 25 → 26：`task_template` 新增 `fireAtMillis`、`networkEnabled`、`customPrompt`；
+ * - 26 → 27：新增 `scheduled_sends` 表（含索引）；
+ * - 27 → 28：#641 排程錨定日，`task_template` 再新增 `anchorWeekday`、`anchorMonthDay`。
+ *
+ * #648 回退把程式碼拉回 5.x（version = 25），但曾安裝 v6.0.0 的裝置 DB 檔 `user_version`
+ * 仍停在 27／28；5.x Room 開啟時版本較新＋identity 不符 → 啟動即拋 IllegalStateException
+ * （每次啟動必閃退）。#651 只處理到 27，實際發佈的 v6.0.0（commit 846d260）是 28，
+ * 因此 #654 把降級範圍放寬到 28。
  *
  * 本物件在 Room 首次開啟前（[com.phantom.checker.PhantomApplication.onCreate]）以 framework
  * SQLite 直接開同一個 DB 檔，把 v6 多出來的結構逆推移除並把 `user_version` 降回 25，
@@ -25,11 +30,23 @@ object DbDowngradeHelper {
     /** Room 目前（5.x）schema 版本。 */
     const val TARGET_VERSION = 25
 
-    /** 已知 v6.0.0 升上去的最高版本；超過此值的版本不屬於本次修復範圍，維持原樣不動。 */
-    private const val HIGHEST_UPGRADED_VERSION = 27
+    /**
+     * 已知 v6.0.0 升上去的最高版本（#654 起為 28）；超過此值的版本不屬於本次修復範圍，維持原樣不動。
+     */
+    private const val HIGHEST_UPGRADED_VERSION = 28
 
-    /** v6.0.0 於 `task_template` 新增的三個欄位（5.x 不存在，降級時移除）。 */
-    private val TASK_TEMPLATE_V6_COLUMNS = listOf("fireAtMillis", "networkEnabled", "customPrompt")
+    /**
+     * v6.0.0 於 `task_template` 新增、5.x 不存在的五個欄位（降級時移除）：
+     * `fireAtMillis`／`networkEnabled`／`customPrompt`（25 → 26），
+     * 以及 #641 排程錨定日新增的 `anchorWeekday`／`anchorMonthDay`（27 → 28，#654 補上）。
+     */
+    private val TASK_TEMPLATE_V6_COLUMNS = listOf(
+        "fireAtMillis",
+        "networkEnabled",
+        "customPrompt",
+        "anchorWeekday",
+        "anchorMonthDay"
+    )
 
     /** 5.x `task_template` 既有欄位（重建表時只複製兩邊都存在的欄位）。 */
     private val TASK_TEMPLATE_V25_COLUMNS = listOf(
@@ -71,7 +88,7 @@ object DbDowngradeHelper {
     /**
      * 在 Room 首次開啟 DB 前呼叫（同步、成本僅一次檔案開啟＋PRAGMA 讀取）。
      *
-     * 流程：DB 檔不存在／為空 → 直接放行；`user_version` ≤ 25 → 放行；26～27 → 執行降級腳本；
+     * 流程：DB 檔不存在／為空 → 直接放行；`user_version` ≤ 25 → 放行；26～28 → 執行降級腳本；
      * 其他值 → 跳過不動。全流程 try/catch，任何失敗只記錄診斷日誌、不讓 App 崩潰。
      *
      * @param context 任意 Context（內部取 applicationContext）
@@ -98,11 +115,11 @@ object DbDowngradeHelper {
                     current <= TARGET_VERSION -> Unit // 已是（或低於）5.x 版本，不動
                     current > HIGHEST_UPGRADED_VERSION -> Log.w(
                         TAG,
-                        "資料庫版本 $current 超出 #651 修復範圍（> $HIGHEST_UPGRADED_VERSION），維持原樣"
+                        "資料庫版本 $current 超出 #651/#654 降級修復範圍（> $HIGHEST_UPGRADED_VERSION），維持原樣"
                     )
                     else -> {
                         downgrade(db)
-                        Log.i(TAG, "Room 資料庫已由 $current 降級至 $TARGET_VERSION（#651，資料保留）")
+                        Log.i(TAG, "Room 資料庫已由 $current 降級至 $TARGET_VERSION（#651/#654，資料保留）")
                     }
                 }
             }
