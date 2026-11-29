@@ -26,6 +26,7 @@ object DesktopSettingsCatalog {
         DesktopSettingEntry("toast_custom", "NOTIFICATIONS", "右下角彈窗尺寸／內容／背景／顏色／音量／頻率", "Corner Toast Size / Content / Sound / Frequency", "toast popup size color sound frequency volume test 彈窗 音量 頻率 測試通知"),
         DesktopSettingEntry("mirror_native_notif", "NOTIFICATIONS", "鏡像模式／原生系統通知／通知音效", "Mirror Mode / Native Notification / Sound", "mirror native sound 鏡像 原生 通知音"),
         DesktopSettingEntry("dnd_schedule", "NOTIFICATIONS", "勿擾模式與排程時段", "Do Not Disturb & Quiet Hours", "dnd quiet hours 勿擾 靜音 時段"),
+        DesktopSettingEntry("notify_screen_mode", "NOTIFICATIONS", "通知視窗目標螢幕（主螢幕／跟隨懸浮球／跟隨滑鼠／指定螢幕）", "Notification Target Screen (Primary / Orb / Mouse / Explicit)", "screen monitor multi display notify banner toast target 螢幕 多螢幕 通知 目標"),
         // ORB_CHAT (3)
         DesktopSettingEntry("floating_orb", "ORB_CHAT", "懸浮助手球（大小／透明度／吸附／懸停動作／半圓選單／全螢幕隱藏）", "Floating Orb (Size / Snap / Hover / Radial / Fullscreen)", "orb floating snap hover action radial fullscreen 懸浮球 吸附 懸停 半圓 全螢幕"),
         DesktopSettingEntry("floating_chat_header_size", "ORB_CHAT", "懸浮聊天室標頭密度（緊湊／標準）", "Floating Chat Header Size (Compact / Standard)", "floating chat header compact standard density 懸浮 聊天 標頭 緊湊 標準"),

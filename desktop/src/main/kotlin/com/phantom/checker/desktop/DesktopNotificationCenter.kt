@@ -1,4 +1,4 @@
-package com.phantom.checker.desktop
+﻿package com.phantom.checker.desktop
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -234,6 +234,8 @@ object DesktopNotificationBus {
         settings: DesktopSettings,
         onNativeTrayNotify: (title: String, body: String) -> Unit
     ) {
+        // #611 通知 dispatch 前懶檢查螢幕拓撲（事件驅動，非輪詢）
+        DesktopScreenMetrics.refreshTopology()
         val nowMs = System.currentTimeMillis()
         val appName = DesktopAppLabels.resolveLabel(msg.packageName, msg.appLabel)
         val preview = msg.preview.take(settings.previewLength)
@@ -549,6 +551,93 @@ internal fun primaryWorkAreaBounds(): Rectangle = runCatching {
  * 不可再重複乘除以 GraphicsConfiguration.defaultTransform.scaleX，否則在 Windows 125%/150% DPI 下會導致懸浮球與彈窗錯位。
  */
 internal object DesktopScreenMetrics {
+    data class ScreenInfo(val deviceId: String, val name: String, val bounds: Rectangle)
+
+    @Volatile private var cachedScreens: List<ScreenInfo> = emptyList()
+    @Volatile private var cachedAtMs: Long = 0L
+    private val _topology = MutableStateFlow(0)
+    val topology: StateFlow<Int> = _topology.asStateFlow()
+
+    /** 螢幕清單（含工作區 inset）；3 秒 TTL 僅為避免同一次操作重複查詢，非輪詢 */
+    fun screens(forceRefresh: Boolean = false): List<ScreenInfo> {
+        val now = System.currentTimeMillis()
+        if (!forceRefresh && cachedScreens.isNotEmpty() && now - cachedAtMs < 3_000L) return cachedScreens
+        val toolkit = Toolkit.getDefaultToolkit()
+        val ge = GraphicsEnvironment.getLocalGraphicsEnvironment()
+        val list = runCatching {
+            ge.screenDevices.mapIndexed { idx, dev ->
+                val gc = dev.defaultConfiguration
+                val b = gc.bounds
+                val insets = runCatching { toolkit.getScreenInsets(gc) }.getOrNull()
+                val work = if (insets != null) {
+                    Rectangle(
+                        b.x + insets.left,
+                        b.y + insets.top,
+                        (b.width - insets.left - insets.right).coerceAtLeast(320),
+                        (b.height - insets.top - insets.bottom).coerceAtLeast(240)
+                    )
+                } else b
+                ScreenInfo(
+                    deviceId = runCatching { dev.getIDstring() }.getOrNull()?.takeIf { it.isNotBlank() } ?: "screen-$idx",
+                    name = "Screen ${idx + 1}",
+                    bounds = work
+                )
+            }
+        }.getOrDefault(emptyList())
+        if (list.isNotEmpty()) {
+            cachedScreens = list
+            cachedAtMs = now
+        }
+        return cachedScreens
+    }
+
+    /** 設定頁開啟／拖曳結束／通知 dispatch 前呼叫；僅在裝置集合變動時遞增 topology（事件驅動、零輪詢） */
+    fun refreshTopology() {
+        val before = screens().map { it.deviceId }
+        val after = screens(forceRefresh = true).map { it.deviceId }
+        if (before != after) _topology.value = _topology.value + 1
+    }
+
+    fun primaryBounds(): Rectangle = screens().firstOrNull()?.bounds ?: primaryWorkAreaBounds()
+
+    fun screenForPoint(x: Int, y: Int): ScreenInfo? {
+        val list = screens()
+        list.firstOrNull { it.bounds.contains(x, y) }?.let { return it }
+        return list.minByOrNull { info ->
+            val b = info.bounds
+            val dx = (x - (b.x + b.width / 2)).toLong()
+            val dy = (y - (b.y + b.height / 2)).toLong()
+            dx * dx + dy * dy
+        }
+    }
+
+    fun deviceForPoint(x: Int, y: Int): String = screenForPoint(x, y)?.deviceId.orEmpty()
+
+    fun boundsForDevice(deviceId: String): Rectangle? =
+        screens().firstOrNull { it.deviceId == deviceId }?.bounds
+
+    /**
+     * #611 notifyScreenMode 四模式目標螢幕：PRIMARY／FOLLOW_ORB／FOLLOW_MOUSE／EXPLICIT:<deviceId>。
+     * 指向已消失的裝置時 fallback PRIMARY。
+     */
+    fun notifyTargetBounds(mode: String, orbCenter: Pair<Int, Int>? = null): Rectangle {
+        val list = screens()
+        val primary = list.firstOrNull()?.bounds ?: primaryWorkAreaBounds()
+        return when {
+            mode.startsWith("EXPLICIT:") -> {
+                val id = mode.removePrefix("EXPLICIT:")
+                boundsForDevice(id) ?: primary
+            }
+            mode == "FOLLOW_ORB" && orbCenter != null ->
+                screenForPoint(orbCenter.first, orbCenter.second)?.bounds ?: primary
+            mode == "FOLLOW_MOUSE" -> {
+                val p = runCatching { java.awt.MouseInfo.getPointerInfo()?.location }.getOrNull()
+                if (p != null) screenForPoint(p.x, p.y)?.bounds ?: primary else primary
+            }
+            else -> primary
+        }
+    }
+
     fun displayDensityAt(xLogical: Int, yLogical: Int): Float = runCatching {
         val ge = GraphicsEnvironment.getLocalGraphicsEnvironment()
         val devices = ge.screenDevices
@@ -572,6 +661,51 @@ internal object DesktopScreenMetrics {
 
     fun toWindowPosition(xLogical: Int, yLogical: Int): WindowPosition =
         WindowPosition(xLogical.dp, yLogical.dp)
+}
+
+/**
+ * #611 懸浮球位置記憶：Map<deviceId, "x,y">（JSON）。舊版 floatingOrbX/Y 讀入為主螢幕預設，保持回溯相容。
+ */
+internal object OrbPositionStore {
+    private val mapType = object : com.google.gson.reflect.TypeToken<Map<String, String>>() {}.type
+
+    fun read(raw: String): Map<String, String> = runCatching {
+        if (raw.isBlank()) emptyMap() else NOTIF_GSON.fromJson<Map<String, String>>(raw, mapType) ?: emptyMap()
+    }.getOrDefault(emptyMap())
+
+    private fun parsePoint(value: String): Pair<Int, Int>? {
+        val parts = value.split(',')
+        if (parts.size != 2) return null
+        val x = parts[0].trim().toIntOrNull() ?: return null
+        val y = parts[1].trim().toIntOrNull() ?: return null
+        return x to y
+    }
+
+    /** 開機解析：主螢幕記錄優先，其次任一仍存在螢幕，最後回退舊版 floatingOrbX/Y */
+    fun resolve(settings: DesktopSettings): Pair<Int, Int>? {
+        val map = read(settings.floatingOrbPositions)
+        val screens = DesktopScreenMetrics.screens()
+        screens.firstOrNull()?.let { primary -> map[primary.deviceId]?.let { return parsePoint(it) } }
+        screens.forEach { screen -> map[screen.deviceId]?.let { return parsePoint(it) } }
+        if (settings.floatingOrbX != Int.MIN_VALUE && settings.floatingOrbY != Int.MIN_VALUE) {
+            return settings.floatingOrbX to settings.floatingOrbY
+        }
+        return null
+    }
+
+    /** 拖曳結束寫回所在螢幕記錄（同時更新舊欄位供降版相容） */
+    fun persist(x: Int, y: Int, orbWinDp: Int) {
+        val device = DesktopScreenMetrics.deviceForPoint(x + orbWinDp / 2, y + orbWinDp / 2)
+        DesktopSettingsStore.update { current ->
+            val map = read(current.floatingOrbPositions).toMutableMap()
+            if (device.isNotBlank()) map[device] = "$x,$y"
+            current.copy(
+                floatingOrbX = x,
+                floatingOrbY = y,
+                floatingOrbPositions = NOTIF_GSON.toJson(map)
+            )
+        }
+    }
 }
 
 /**
@@ -627,7 +761,10 @@ fun DesktopToastOverlayWindow(
     val hoverSource = remember { MutableInteractionSource() }
     val isHovered by hoverSource.collectIsHoveredAsState()
 
-    val bounds = remember(current.seq) { primaryWorkAreaBounds() }
+    val bounds = remember(current.seq, settings.notifyScreenMode) {
+        // #611 依 notifyScreenMode 決定目標螢幕（單螢幕＝主螢幕，與舊版零差異）
+        DesktopScreenMetrics.notifyTargetBounds(settings.notifyScreenMode)
+    }
     val toastW = settings.toastWidthDp.coerceIn(280, 480)
     val toastH = settings.toastHeightDp.coerceIn(84, 180)
     val marginDp = 18
@@ -841,23 +978,10 @@ fun DesktopToastOverlayWindow(
     }
 }
 
-internal fun allMonitorWorkAreas(): List<Rectangle> = runCatching {
-    val toolkit = java.awt.Toolkit.getDefaultToolkit()
-    val ge = GraphicsEnvironment.getLocalGraphicsEnvironment()
-    ge.screenDevices.map { dev ->
-        val gc = dev.defaultConfiguration
-        val b = gc.bounds
-        val insets = runCatching { toolkit.getScreenInsets(gc) }.getOrNull()
-        if (insets != null) {
-            Rectangle(
-                b.x + insets.left,
-                b.y + insets.top,
-                (b.width - insets.left - insets.right).coerceAtLeast(320),
-                (b.height - insets.top - insets.bottom).coerceAtLeast(240)
-            )
-        } else b
-    }.ifEmpty { listOf(primaryWorkAreaBounds()) }
-}.getOrDefault(listOf(primaryWorkAreaBounds()))
+internal fun allMonitorWorkAreas(): List<Rectangle> {
+    val screens = DesktopScreenMetrics.screens().map { it.bounds }
+    return screens.ifEmpty { listOf(primaryWorkAreaBounds()) }
+}
 
 internal fun workAreaContaining(x: Int, y: Int): Rectangle {
     val monitors = allMonitorWorkAreas()
@@ -940,29 +1064,17 @@ fun DesktopFloatingAssistantWindow(
     val orbSize = settings.floatingOrbSizeDp.coerceIn(28, 56)
     val orbWinDp = orbSize + 18
 
+    // #611 依螢幕記憶還原位置；無記錄時沿用舊版主螢幕右下預設
+    val savedOrb = remember {
+        OrbPositionStore.resolve(settings)?.let { (sx, sy) ->
+            clampToAllMonitors(sx, sy, orbWinDp, orbWinDp)
+        }
+    }
     var orbX by remember {
-        mutableIntStateOf(
-            if (settings.floatingOrbX != Int.MIN_VALUE) {
-                clampToAllMonitors(
-                    settings.floatingOrbX,
-                    settings.floatingOrbY.takeIf { it != Int.MIN_VALUE } ?: initialBounds.y,
-                    orbWinDp,
-                    orbWinDp
-                ).first
-            } else initialBounds.x + initialBounds.width - orbWinDp - 8
-        )
+        mutableIntStateOf(savedOrb?.first ?: (initialBounds.x + initialBounds.width - orbWinDp - 8))
     }
     var orbY by remember {
-        mutableIntStateOf(
-            if (settings.floatingOrbY != Int.MIN_VALUE) {
-                clampToAllMonitors(
-                    settings.floatingOrbX.takeIf { it != Int.MIN_VALUE } ?: initialBounds.x,
-                    settings.floatingOrbY,
-                    orbWinDp,
-                    orbWinDp
-                ).second
-            } else initialBounds.y + initialBounds.height - orbWinDp - 102
-        )
+        mutableIntStateOf(savedOrb?.second ?: (initialBounds.y + initialBounds.height - orbWinDp - 102))
     }
     // Non-observable drag coordinate holder so dragging/snapping updates WindowPosition directly with zero recomposition
     val dragState = remember { OrbDragState(orbX, orbY) }
@@ -1139,7 +1251,30 @@ fun DesktopFloatingAssistantWindow(
 
     var snapJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
+    // #611 熱插拔防禦：螢幕拓撲變動且懸浮球所在螢幕消失 → 按比例遷移主螢幕（事件驅動，零輪詢）
+    val screenTopology by DesktopScreenMetrics.topology.collectAsState()
+    LaunchedEffect(screenTopology) {
+        if (screenTopology == 0) return@LaunchedEffect
+        val screens = DesktopScreenMetrics.screens()
+        if (screens.isEmpty()) return@LaunchedEffect
+        val cx = orbX + orbWinDp / 2
+        val cy = orbY + orbWinDp / 2
+        if (screens.none { it.bounds.contains(cx, cy) }) {
+            val primary = screens.first().bounds
+            val nx = (primary.x + primary.width * 0.82f).toInt()
+            val ny = (primary.y + primary.height * 0.72f).toInt()
+            orbX = nx
+            orbY = ny
+            dragState.x = nx
+            dragState.y = ny
+            floatingState.position = DesktopScreenMetrics.toWindowPosition(nx, ny)
+            OrbPositionStore.persist(nx, ny, orbWinDp)
+        }
+    }
+
     fun finishDragAndSnap() {
+        // #611 拖曳結束刷新螢幕拓撲（多螢幕配置可能已變）
+        DesktopScreenMetrics.refreshTopology()
         val curX = dragState.x
         val curY = dragState.y
         val mon = workAreaContaining(curX + orbWinDp / 2, curY + orbWinDp / 2)
@@ -1155,7 +1290,7 @@ fun DesktopFloatingAssistantWindow(
             floatingState.position = DesktopScreenMetrics.toWindowPosition(finalX, finalY)
             orbX = finalX
             orbY = finalY
-            DesktopSettingsStore.update { it.copy(floatingOrbX = finalX, floatingOrbY = finalY) }
+            OrbPositionStore.persist(finalX, finalY, orbWinDp)
             return
         }
         val leftDist = (curX - (mon.x + marginDp)).coerceAtLeast(0)
@@ -1181,7 +1316,7 @@ fun DesktopFloatingAssistantWindow(
             floatingState.position = DesktopScreenMetrics.toWindowPosition(targetX, targetY)
             orbX = targetX
             orbY = targetY
-            DesktopSettingsStore.update { it.copy(floatingOrbX = targetX, floatingOrbY = targetY) }
+            OrbPositionStore.persist(targetX, targetY, orbWinDp)
         } else {
             val startX = curX.toFloat()
             val startY = curY.toFloat()
@@ -1207,7 +1342,7 @@ fun DesktopFloatingAssistantWindow(
                     floatingState.position = DesktopScreenMetrics.toWindowPosition(targetX, targetY)
                     orbX = targetX
                     orbY = targetY
-                    DesktopSettingsStore.update { it.copy(floatingOrbX = targetX, floatingOrbY = targetY) }
+                    OrbPositionStore.persist(targetX, targetY, orbWinDp)
                 } finally {
                     dragState.isDragging = false
                 }

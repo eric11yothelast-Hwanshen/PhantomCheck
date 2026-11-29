@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -826,6 +827,8 @@ fun DesktopSettingsCenter(
 
                 if (activeSub == SettingsSubTab.NOTIFICATIONS) {
                     SettingsPageHeader(DesktopStrings.settingsTabNotifications, DesktopStrings.settingsPageNotifDesc)
+                    // #611 設定頁開啟時刷新螢幕拓撲（事件驅動、零輪詢）
+                    LaunchedEffect(Unit) { DesktopScreenMetrics.refreshTopology() }
                     // 4. Notification Center: Banner / Corner Toast（ORB_CHAT 與原生通知另頁）
                     GlassCard(
                         modifier = Modifier
@@ -855,6 +858,41 @@ fun DesktopSettingsCenter(
                                     }
                                 }
                             }
+
+                            HorizontalDivider(color = tokens.border)
+
+                            // #611 通知視窗目標螢幕（多螢幕）
+                            Text(
+                                text = DesktopStrings.notifyScreenModeTitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = tokens.textPrimary
+                            )
+                            val screenList = remember(settings.notifyScreenMode) { DesktopScreenMetrics.screens() }
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf("PRIMARY", "FOLLOW_ORB", "FOLLOW_MOUSE").forEach { mode ->
+                                    FilterChip(
+                                        selected = settings.notifyScreenMode == mode,
+                                        onClick = { DesktopSettingsStore.update { it.copy(notifyScreenMode = mode) } },
+                                        label = { Text(DesktopStrings.notifyScreenModeName(mode), style = MaterialTheme.typography.labelSmall) }
+                                    )
+                                }
+                                screenList.drop(1).forEach { info ->
+                                    val value = "EXPLICIT:${info.deviceId}"
+                                    FilterChip(
+                                        selected = settings.notifyScreenMode == value,
+                                        onClick = { DesktopSettingsStore.update { it.copy(notifyScreenMode = value) } },
+                                        label = { Text(info.name, style = MaterialTheme.typography.labelSmall) }
+                                    )
+                                }
+                            }
+                            Text(
+                                text = DesktopStrings.notifyScreenModeHint,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = tokens.textMuted
+                            )
 
                             HorizontalDivider(color = tokens.border)
 

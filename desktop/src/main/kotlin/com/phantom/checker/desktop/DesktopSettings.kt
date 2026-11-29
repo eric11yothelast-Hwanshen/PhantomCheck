@@ -121,6 +121,10 @@ data class DesktopSettings(
     val floatingClickAction: FloatingClickAction = FloatingClickAction.OPEN_AI,
     val floatingOrbX: Int = Int.MIN_VALUE,
     val floatingOrbY: Int = Int.MIN_VALUE,
+    // #611 多螢幕：通知視窗目標螢幕模式（PRIMARY／FOLLOW_ORB／FOLLOW_MOUSE／EXPLICIT:<deviceId>）
+    val notifyScreenMode: String = "PRIMARY",
+    // #611 各螢幕懸浮球位置記憶（JSON: {"<deviceId>":"x,y"}；空字串＝尚未記錄，回溯相容舊 floatingOrbX/Y）
+    val floatingOrbPositions: String = "",
     // #501 Filters & Focus collapsible section persistence
     val rulesCollapseAllowlist: Boolean = false,
     val rulesCollapseTags: Boolean = false,
@@ -259,6 +263,8 @@ object DesktopSettingsStore {
             floatingClickAction = FloatingClickAction.entries.firstOrNull { it.key == p.getProperty("floatingClickAction", "open_ai") } ?: FloatingClickAction.OPEN_AI,
             floatingOrbX = p.getProperty("floatingOrbX", Int.MIN_VALUE.toString()).toIntOrNull() ?: Int.MIN_VALUE,
             floatingOrbY = p.getProperty("floatingOrbY", Int.MIN_VALUE.toString()).toIntOrNull() ?: Int.MIN_VALUE,
+            notifyScreenMode = p.getProperty("notifyScreenMode", "PRIMARY"),
+            floatingOrbPositions = p.getProperty("floatingOrbPositions", ""),
             rulesCollapseAllowlist = p.getProperty("rulesCollapseAllowlist", "false").toBoolean(),
             rulesCollapseTags = p.getProperty("rulesCollapseTags", "false").toBoolean(),
             rulesCollapseMuted = p.getProperty("rulesCollapseMuted", "false").toBoolean(),
@@ -444,6 +450,8 @@ object DesktopSettingsStore {
             p.setProperty("floatingClickAction", s.floatingClickAction.key)
             p.setProperty("floatingOrbX", s.floatingOrbX.toString())
             p.setProperty("floatingOrbY", s.floatingOrbY.toString())
+            p.setProperty("notifyScreenMode", s.notifyScreenMode)
+            p.setProperty("floatingOrbPositions", s.floatingOrbPositions)
             p.setProperty("rulesCollapseAllowlist", s.rulesCollapseAllowlist.toString())
             p.setProperty("rulesCollapseTags", s.rulesCollapseTags.toString())
             p.setProperty("rulesCollapseMuted", s.rulesCollapseMuted.toString())

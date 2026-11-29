@@ -571,6 +571,19 @@ object DesktopStrings {
     val chatQuoteClose get() = t("關閉", "Close")
     // #610 mini chat 圖片附件
     val imageAttached get() = t("已附加圖片", "Image attached")
+    // #611 多螢幕
+    val notifyScreenModeTitle get() = t("通知視窗目標螢幕", "Notification Target Screen")
+    val notifyScreenModeHint get() = t(
+        "多螢幕時 banner/toast/bubble 依此模式定位；單螢幕環境一律主螢幕（與舊版相同）",
+        "On multi-monitor setups banner/toast/bubble follow this mode; single-monitor setups stay on the primary screen"
+    )
+
+    fun notifyScreenModeName(mode: String): String = when {
+        mode == "FOLLOW_ORB" -> t("跟隨懸浮球", "Follow orb")
+        mode == "FOLLOW_MOUSE" -> t("跟隨滑鼠", "Follow mouse")
+        mode.startsWith("EXPLICIT:") -> t("指定螢幕", "Specific screen")
+        else -> t("主螢幕", "Primary")
+    }
     val quickPromptUnread get() = t("幫我整理所有未讀訊息重點", "Summarize all unread notifications")
 
     // #504 Cross-End Parity (Light Mode & Batch Multi-Select)
