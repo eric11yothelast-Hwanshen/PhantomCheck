@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,12 +30,14 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -121,22 +124,28 @@ internal fun NotesTodoRow(
             .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Checkbox(
-            checked = todo.isDone,
-            onCheckedChange = { checked -> onComplete(todo, checked) }
-        )
+        // #605 收緊左側佔位（視覺 20dp、觸控 24dp）與優先級黃點，把寬度還給標題
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 24.dp) {
+            Checkbox(
+                checked = todo.isDone,
+                onCheckedChange = { checked -> onComplete(todo, checked) }
+            )
+        }
         Box(
             modifier = Modifier
-                .size(8.dp)
+                .size(6.dp)
                 .clip(CircleShape)
                 .background(priorityColor)
         )
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(6.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = todo.title,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = if (isOverdue) FontWeight.SemiBold else FontWeight.Normal,
+                // #605 標題最多兩行並省略，避免單字孤兒斷行
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
                 textDecoration = if (todo.isDone) {
                     androidx.compose.ui.text.style.TextDecoration.LineThrough
                 } else {
@@ -186,28 +195,36 @@ internal fun NotesTodoRow(
         if (todo.relatedMessageId != null) {
             IconButton(
                 onClick = { onOpenMessageDetail(todo.relatedMessageId) },
-                modifier = Modifier.size(48.dp)
+                modifier = Modifier.size(36.dp)
             ) {
                 Icon(
                     imageVector = Icons.Default.Info,
                     contentDescription = stringResource(R.string.notes_s_7f4858),
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
-        IconButton(onClick = { onEdit(todo) }) {
+        IconButton(
+            onClick = { onEdit(todo) },
+            modifier = Modifier.size(36.dp)
+        ) {
             Icon(
                 imageVector = Icons.Default.Edit,
                 contentDescription = stringResource(R.string.todo_s_f2ddea),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
             )
         }
-        IconButton(onClick = { onDelete(todo) }) {
+        IconButton(
+            onClick = { onDelete(todo) },
+            modifier = Modifier.size(36.dp)
+        ) {
             Icon(
                 imageVector = Icons.Default.Delete,
                 contentDescription = stringResource(R.string.chat_s_ae9e5f),
-                tint = MaterialTheme.colorScheme.error
+                tint = MaterialTheme.colorScheme.error,
+                modifier = Modifier.size(18.dp)
             )
         }
     }
@@ -323,6 +340,12 @@ internal fun TodoEditorDialog(
                         )
                     }
                 }
+                // #605 非高優先的每日／每週重複項目會收進首頁「系統排程」摺疊區
+                Text(
+                    text = stringResource(R.string.todo_editor_system_schedule_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },

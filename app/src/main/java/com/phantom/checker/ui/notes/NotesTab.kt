@@ -80,6 +80,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,6 +95,7 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -547,6 +549,8 @@ internal fun NotesTab(
     val memoRules by remember(db) { db.memoRuleDao().observeAll() }.collectAsState(initial = emptyList())
     val todos = remember(rawTodos) { ReminderScheduler.sortTodosSmart(rawTodos) }
     var todoFilter by remember { mutableStateOf(TodoFilterMode.ALL) }
+    // #605 「系統排程」折疊子區狀態（rememberSaveable，跨設定變更與轉場保留）
+    var showSystemSchedules by rememberSaveable { mutableStateOf(false) }
     var showEditor by remember { mutableStateOf(false) }
     var editingNote by remember { mutableStateOf<NoteEntity?>(null) }
     var showTodoEditor by remember { mutableStateOf(false) }
@@ -746,6 +750,14 @@ internal fun NotesTab(
     val startOfToday = todayDate.atStartOfDay(todayZone).toInstant().toEpochMilli()
     val endOfToday = todayDate.plusDays(1).atStartOfDay(todayZone).toInstant().toEpochMilli() - 1L
     val dayMs = 24L * 60L * 60L * 1000L
+    // #605 系統排程判定（heuristic，不需 DB migration）：非高優先的每日／每週重複、未完成且未逾期。
+    // 逾期項一律不折疊（逾期優先於折疊）；完成項不屬排程子區。
+    fun isSystemSchedule(todo: TodoEntity): Boolean =
+        !todo.isDone &&
+            todo.repeatRule != TodoEntity.REPEAT_NONE &&
+            todo.priority != TodoEntity.PRIORITY_HIGH &&
+            todo.dueAt >= now
+
     val filteredTodos = remember(todos, todoFilter, now) {
         val sorted = ReminderScheduler.sortTodosSmart(todos, now)
         when (todoFilter) {
@@ -755,6 +767,9 @@ internal fun NotesTab(
             TodoFilterMode.OVERDUE -> sorted.filter { !it.isDone && it.dueAt < now }
         }
     }
+    // 保留 sortTodosSmart 排序，僅依判定分流出主要清單與系統排程
+    val primaryFilteredTodos = filteredTodos.filter { !isSystemSchedule(it) }
+    val systemScheduleTodos = filteredTodos.filter { isSystemSchedule(it) }
 
     var showNotesSearch by remember { mutableStateOf(false) }
     var notesSearchQuery by remember { mutableStateOf("") }
@@ -889,10 +904,16 @@ internal fun NotesTab(
             // 1. 待辦事項區（與 AI 助手、桌面小工具同步；可收合以節省空間）
             val pendingCount = todos.count { !it.isDone }
             val overdueCount = todos.count { !it.isDone && it.dueAt < now }
-            // 收合時的精簡顯示：距離系統時間最近、尚未逾期的未完成待辦；全部逾期時順延最早逾期那則
-            val nextUpcomingTodo = todos.filter { !it.isDone && it.dueAt >= now }.minByOrNull { it.dueAt }
+            // #605 收合摘要優先顯示手動待辦；僅在沒有任何其他未完成待辦時才顯示系統排程項
+            val pendingManualTodos = todos.filter { !it.isDone && !isSystemSchedule(it) }
+            val nextUpcomingTodo = pendingManualTodos.filter { it.dueAt >= now }.minByOrNull { it.dueAt }
             val overdueFallbackTodo = if (nextUpcomingTodo == null) {
-                todos.filter { !it.isDone }.minByOrNull { it.dueAt }
+                pendingManualTodos.minByOrNull { it.dueAt }
+            } else {
+                null
+            }
+            val scheduleFallbackTodo = if (pendingManualTodos.isEmpty()) {
+                todos.filter { !it.isDone && isSystemSchedule(it) }.minByOrNull { it.dueAt }
             } else {
                 null
             }
@@ -1000,8 +1021,9 @@ internal fun NotesTab(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             } else {
-                                filteredTodos.forEachIndexed { idx, todo ->
-                                    if (idx > 0) {
+                                var rowIndex = 0
+                                primaryFilteredTodos.forEach { todo ->
+                                    if (rowIndex++ > 0) {
                                         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                                     }
                                     NotesTodoRow(
@@ -1015,6 +1037,65 @@ internal fun NotesTab(
                                         onComplete = onCompleteTodo,
                                         onOpenMessageDetail = onOpenMessageDetail
                                     )
+                                }
+                                if (systemScheduleTodos.isNotEmpty()) {
+                                    if (rowIndex > 0) {
+                                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                                    }
+                                    // #605 系統排程折疊子區：預設收合、標題顯示筆數，展開後可正常勾選／編輯
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { showSystemSchedules = !showSystemSchedules }
+                                            .padding(vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        PhantomChevron(
+                                            expanded = showSystemSchedules,
+                                            contentDescription = if (showSystemSchedules) {
+                                                stringResource(R.string.notes_s_7ca4b5)
+                                            } else {
+                                                stringResource(R.string.notes_s_4e2eaf)
+                                            },
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            text = stringResource(
+                                                R.string.notes_system_schedules,
+                                                systemScheduleTodos.size
+                                            ),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    AnimatedVisibility(
+                                        visible = showSystemSchedules,
+                                        enter = PhantomMotion.ExpandEnter,
+                                        exit = PhantomMotion.ExpandExit
+                                    ) {
+                                        Column {
+                                            systemScheduleTodos.forEachIndexed { idx, todo ->
+                                                if (idx > 0) {
+                                                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                                                }
+                                                NotesTodoRow(
+                                                    todo = todo,
+                                                    now = now,
+                                                    startOfToday = startOfToday,
+                                                    endOfToday = endOfToday,
+                                                    dayMs = dayMs,
+                                                    onEdit = onEditTodo,
+                                                    onDelete = onDeleteTodo,
+                                                    onComplete = onCompleteTodo,
+                                                    onOpenMessageDetail = onOpenMessageDetail
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1040,6 +1121,17 @@ internal fun NotesTab(
                         )
                         overdueFallbackTodo != null -> NotesTodoRow(
                             todo = overdueFallbackTodo,
+                            now = now,
+                            startOfToday = startOfToday,
+                            endOfToday = endOfToday,
+                            dayMs = dayMs,
+                            onEdit = onEditTodo,
+                            onDelete = onDeleteTodo,
+                            onComplete = onCompleteTodo,
+                            onOpenMessageDetail = onOpenMessageDetail
+                        )
+                        scheduleFallbackTodo != null -> NotesTodoRow(
+                            todo = scheduleFallbackTodo,
                             now = now,
                             startOfToday = startOfToday,
                             endOfToday = endOfToday,

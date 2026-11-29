@@ -144,6 +144,8 @@
     <string name="notes_s_75ab7d">新增待辦事項</string>
     <string name="notes_s_4e2eaf">展開待辦事項</string>
     <string name="notes_s_7ca4b5">收起待辦事項</string>
+    <string name="notes_system_schedules">系統排程（%1$d）</string>
+    <string name="todo_editor_system_schedule_hint">未設為高優先的每日／每週重複待辦，會收進首頁「系統排程」摺疊區。</string>
     <string name="notes_s_648477">尚無待辦事項（點右上角 + 手動新增，或在 AI 助手對話中建立）</string>
     <string name="notes_s_df6772">此篩選條件下無待辦事項</string>
     <string name="notes_s_a3763f">所有待辦事項皆已完成</string>
