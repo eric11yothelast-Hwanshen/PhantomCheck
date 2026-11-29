@@ -174,6 +174,9 @@ private const val KEY_EXPANDED_SUBCARDS = "settings_expanded_subcards"
     private const val KEY_SWIPE_DELETE_ENABLED = "swipe_delete_enabled"
     /** #633 排程任務全域聯網開關 */
     private const val KEY_SCHEDULED_TASK_NETWORK = "scheduled_task_network_enabled"
+    /** #634 全域發送緩衝與排程發送開關 */
+    private const val KEY_SEND_BUFFER = "send_buffer_enabled"
+    private const val KEY_SCHEDULED_SEND = "scheduled_send_enabled"
     private const val KEY_HAPTIC_ENABLED = "haptic_feedback_enabled"
     private const val KEY_GLASS_EFFECT_ENABLED = "glass_effect_enabled"
     private const val KEY_CHAT_SUGGESTIONS_ENABLED = "chat_suggestions_enabled"
@@ -998,6 +1001,22 @@ private const val KEY_EXPANDED_SUBCARDS = "settings_expanded_subcards"
 
     fun setScheduledTaskNetworkEnabled(ctx: Context, enabled: Boolean) {
         prefs(ctx).edit().putBoolean(KEY_SCHEDULED_TASK_NETWORK, enabled).apply()
+    }
+
+    /** #634 全域「發送緩衝」開關（預設開）：AutoReply 的 5 秒緩衝跟隨此開關 */
+    fun isSendBufferEnabled(ctx: Context): Boolean =
+        prefs(ctx).getBoolean(KEY_SEND_BUFFER, true)
+
+    fun setSendBufferEnabled(ctx: Context, enabled: Boolean) {
+        prefs(ctx).edit().putBoolean(KEY_SEND_BUFFER, enabled).apply()
+    }
+
+    /** #634 「排程發送」獨立開關（預設開） */
+    fun isScheduledSendEnabled(ctx: Context): Boolean =
+        prefs(ctx).getBoolean(KEY_SCHEDULED_SEND, true)
+
+    fun setScheduledSendEnabled(ctx: Context, enabled: Boolean) {
+        prefs(ctx).edit().putBoolean(KEY_SCHEDULED_SEND, enabled).apply()
     }
 
     /** 觸覺回饋開關（預設開） */

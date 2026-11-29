@@ -1838,8 +1838,47 @@ interface TaskTemplateDao {
     suspend fun deleteById(id: Long)
 }
 
-@Entity(tableName = "diary_days")
-data class DiaryDayEntity(
+/**
+ * #634 排程發送佇列（持久化）：寫好草稿指定時間自動送出。
+ * 程序被殺或重開機不丟失（BOOT_COMPLETED 重排）；proxySessionKey 非空時代表這是
+ * ReplyProxyManager 的排程回覆，發送前必須確認 session 仍在 LRU 中，否則通知失效而不誤發。
+ */
+@Entity(
+    tableName = "scheduled_sends",
+    indices = [Index(value = ["sendAt"])]
+)
+data class ScheduledSendEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val phone: String,
+    val body: String,
+    val subId: Int = -1,
+    val packageName: String = "",
+    val appLabel: String = "",
+    val conversationKey: String = "",
+    val proxySessionKey: String = "",
+    val sendAt: Long,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Dao
+interface ScheduledSendDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(entity: ScheduledSendEntity): Long
+
+    @Query("SELECT * FROM scheduled_sends ORDER BY sendAt ASC")
+    suspend fun all(): List<ScheduledSendEntity>
+
+    @Query("SELECT * FROM scheduled_sends WHERE id = :id LIMIT 1")
+    suspend fun byId(id: Long): ScheduledSendEntity?
+
+    @Query("DELETE FROM scheduled_sends WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM scheduled_sends WHERE sendAt < :before")
+    suspend fun purgeBefore(before: Long)
+}
+
+@Entity(tableName = "diary_days")data class DiaryDayEntity(
     @PrimaryKey val dayKey: String, // yyyy-MM-dd
     val timelineJson: String,
     val generatedAt: Long,
@@ -2221,6 +2260,7 @@ interface GroupReportDao {
         MemoryEntity::class,
         ContactAliasEntity::class,
         TaskTemplateEntity::class,
+        ScheduledSendEntity::class,
         DiaryDayEntity::class,
         GoalEntity::class,
         GoalProgressEntity::class,
@@ -2228,7 +2268,7 @@ interface GroupReportDao {
         GroupReportTargetEntity::class,
         GroupReportEntity::class
     ],
-    version = 26,
+    version = 27,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -2245,6 +2285,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun pendingAiAnalysisDao(): PendingAiAnalysisDao
     abstract fun noteDao(): NoteDao
     abstract fun taskTemplateDao(): TaskTemplateDao
+    abstract fun scheduledSendDao(): ScheduledSendDao
     abstract fun memoRuleDao(): MemoRuleDao
     abstract fun ownReplyEchoDao(): OwnReplyEchoDao
     abstract fun senderAvatarDao(): SenderAvatarDao
@@ -2798,6 +2839,29 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE `task_template` ADD COLUMN `fireAtMillis` INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE `task_template` ADD COLUMN `networkEnabled` INTEGER NOT NULL DEFAULT 1")
                 db.execSQL("ALTER TABLE `task_template` ADD COLUMN `customPrompt` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        /** #634 排程發送佇列 26→27：新增 scheduled_sends 表（純新增，不動既有資料） */
+        val MIGRATION_26_27 = object : Migration(26, 27) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `scheduled_sends` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `phone` TEXT NOT NULL,
+                        `body` TEXT NOT NULL,
+                        `subId` INTEGER NOT NULL,
+                        `packageName` TEXT NOT NULL,
+                        `appLabel` TEXT NOT NULL,
+                        `conversationKey` TEXT NOT NULL,
+                        `proxySessionKey` TEXT NOT NULL,
+                        `sendAt` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_scheduled_sends_sendAt` ON `scheduled_sends` (`sendAt`)")
             }
         }
     }

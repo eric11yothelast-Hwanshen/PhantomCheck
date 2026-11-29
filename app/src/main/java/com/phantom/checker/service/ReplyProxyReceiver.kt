@@ -66,26 +66,23 @@ class ReplyProxyReceiver : BroadcastReceiver() {
                         }
                         val recipient = session.sender.trim()
                         val effectiveConvKey = session.conversationKey.ifBlank { session.sender }
+                        // #634 統一走 PendingSendQueue（5 秒緩衝；session 已於上方驗證存在）
+                        com.phantom.checker.service.PendingSendQueue.enqueue(
+                            ctx = appCtx,
+                            phone = recipient,
+                            body = replyText,
+                            conversationKey = effectiveConvKey
+                        ) {
                         try {
-                            val smsManager = resolveSmsManager(appCtx)
-                                ?: throw IllegalStateException("SmsManager unavailable")
-                            val parts = smsManager.divideMessage(replyText)
-                            if (parts.isNullOrEmpty()) {
-                                throw IllegalStateException("Empty SMS parts")
-                            }
                             NotificationCollectorService.recordOwnReplyEcho(
                                 ctx = appCtx,
                                 packageName = session.packageName,
                                 conversationKey = effectiveConvKey,
                                 replyText = replyText
                             )
-                            smsManager.sendMultipartTextMessage(
-                                recipient,
-                                null,
-                                parts,
-                                null,
-                                null
-                            )
+                            if (!com.phantom.checker.service.SmsSender.send(appCtx, recipient, replyText)) {
+                                throw IllegalStateException("SmsManager unavailable")
+                            }
                             AppDatabaseHolder.db(appCtx).messageDao().insert(
                                 com.phantom.checker.data.MessageEntity(
                                     packageName = session.packageName,
@@ -119,6 +116,7 @@ class ReplyProxyReceiver : BroadcastReceiver() {
                                     e.message ?: com.phantom.checker.PhantomApplication.str(R.string.notif_reply_rx_s_df71eb)
                                 )
                             )
+                        }
                         }
                     } catch (e: Exception) {
                         Log.e(TAG, "ACTION_CONFIRM_SMS unexpected failure sessionKey=$sessionKey", e)

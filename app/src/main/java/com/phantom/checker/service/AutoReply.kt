@@ -138,11 +138,16 @@ class SmsAutoReplyReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 if (!canReply(appCtx, sender)) return@launch
-                val smsManager = resolveSmsManager(appCtx, subId) ?: return@launch
-                val parts = smsManager.divideMessage(template)
-                if (parts.isNullOrEmpty()) return@launch
-                smsManager.sendMultipartTextMessage(sender, null, parts, null, null)
+                // #634 防護（關鍵字跳過／4h 冷卻／每日上限）全部在緩衝之前判定
                 recordReply(appCtx, sender)
+                com.phantom.checker.service.PendingSendQueue.enqueue(
+                    ctx = appCtx,
+                    phone = sender,
+                    body = template,
+                    conversationKey = sender
+                ) {
+                    com.phantom.checker.service.SmsSender.send(appCtx, sender, template, subId)
+                }
             } catch (e: SecurityException) {
                 Log.w(TAG, "Auto-reply SEND_SMS SecurityException sender=$sender", e)
             } catch (e: Exception) {
