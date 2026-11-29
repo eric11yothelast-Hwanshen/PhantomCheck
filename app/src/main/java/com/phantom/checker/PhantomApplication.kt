@@ -29,6 +29,9 @@ class PhantomApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         appContext = applicationContext
+        // #651：v6.0.0 回退（schema 27 → 25）留下的 DB 降級破洞。必須在任何 Room 實例開啟前同步執行，
+        // 否則曾安裝 v6.0.0 的裝置會在 App 啟動初始化 DB 時因 version 較新／identity 不符而必閃退。
+        com.phantom.checker.data.DbDowngradeHelper.ensureRoomSchemaDowngrade(applicationContext)
         com.phantom.checker.util.AppLocaleHelper.getEffectiveMode(this)
         ShizukuManager.init(this)
         val ctx = applicationContext
