@@ -6256,6 +6256,48 @@ private fun AboutSettingsCard(
                 PhantomSettingsBus.notifyChanged()
             }
         )
+        // #630 更新通道：正式版（預設）／測試版；切換後立即重查一次
+        var updateChannelBeta by remember { mutableStateOf(PhantomPrefs.isBetaUpdateChannel(appCtx)) }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = stringResource(R.string.update_channel_title),
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(
+                selected = !updateChannelBeta,
+                onClick = {
+                    if (updateChannelBeta) {
+                        updateChannelBeta = false
+                        PhantomPrefs.setUpdateChannel(appCtx, PhantomPrefs.UPDATE_CHANNEL_STABLE)
+                        PhantomSettingsBus.notifyChanged()
+                        scope.launch { updateResult = AppUpdateHelper.checkLatestRelease(ctx) }
+                    }
+                },
+                label = { Text(stringResource(R.string.update_channel_stable), style = MaterialTheme.typography.labelSmall) }
+            )
+            FilterChip(
+                selected = updateChannelBeta,
+                onClick = {
+                    if (!updateChannelBeta) {
+                        updateChannelBeta = true
+                        PhantomPrefs.setUpdateChannel(appCtx, PhantomPrefs.UPDATE_CHANNEL_BETA)
+                        PhantomSettingsBus.notifyChanged()
+                        scope.launch { updateResult = AppUpdateHelper.checkLatestRelease(ctx) }
+                    }
+                },
+                label = { Text(stringResource(R.string.update_channel_beta), style = MaterialTheme.typography.labelSmall) }
+            )
+        }
+        Text(
+            text = stringResource(R.string.update_channel_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         var updateSnoozeMin by remember { mutableStateOf(PhantomPrefs.getUpdateSnoozeMinutes(appCtx)) }
         var chatTimestampOn by remember { mutableStateOf(PhantomPrefs.isChatTimestampEnabled(appCtx)) }
         LaunchedEffect(updateBusVer) {
@@ -6346,6 +6388,14 @@ private fun AboutSettingsCard(
             }
             is UpdateCheckResult.UpdateAvailable -> {
                 Spacer(Modifier.height(6.dp))
+                if (res.isPrerelease) {
+                    Text(
+                        text = stringResource(R.string.update_beta_badge, res.latestVersion),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.warning
+                    )
+                }
                 Text(
                     text = stringResource(R.string.settings_s_f59e55, res.latestVersion, res.publishedDate),
                     style = MaterialTheme.typography.bodySmall,

@@ -1074,6 +1074,14 @@ private fun PhantomCheckApp(
             title = { Text(stringResource(R.string.main_s_0712f5)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (update.isPrerelease) {
+                        Text(
+                            text = stringResource(R.string.update_beta_badge, update.latestVersion),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.warning
+                        )
+                    }
                     Text(
                         stringResource(R.string.main_s_8e723c, update.latestVersion, update.publishedDate),
                         style = MaterialTheme.typography.bodyMedium,

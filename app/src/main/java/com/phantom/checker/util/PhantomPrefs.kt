@@ -177,6 +177,11 @@ private const val KEY_EXPANDED_SUBCARDS = "settings_expanded_subcards"
     /** #634 全域發送緩衝與排程發送開關 */
     private const val KEY_SEND_BUFFER = "send_buffer_enabled"
     private const val KEY_SCHEDULED_SEND = "scheduled_send_enabled"
+
+    /** #630 更新通道偏好鍵（正式版／測試版） */
+    private const val KEY_UPDATE_CHANNEL = "update_channel"
+    const val UPDATE_CHANNEL_STABLE = "stable"
+    const val UPDATE_CHANNEL_BETA = "beta"
     private const val KEY_HAPTIC_ENABLED = "haptic_feedback_enabled"
     private const val KEY_GLASS_EFFECT_ENABLED = "glass_effect_enabled"
     private const val KEY_CHAT_SUGGESTIONS_ENABLED = "chat_suggestions_enabled"
@@ -986,6 +991,17 @@ private const val KEY_EXPANDED_SUBCARDS = "settings_expanded_subcards"
     fun setPersistentNotifSubtitleMode(ctx: Context, mode: PersistentNotifSubtitleMode) {
         prefs(ctx).edit().putString("persistent_notif_subtitle_mode", mode.prefValue).apply()
     }
+
+    /** #630 更新通道：stable（預設，只收正式版）／beta（含 GitHub pre-release） */
+    fun getUpdateChannel(ctx: Context): String =
+        prefs(ctx).getString(KEY_UPDATE_CHANNEL, UPDATE_CHANNEL_STABLE) ?: UPDATE_CHANNEL_STABLE
+
+    fun setUpdateChannel(ctx: Context, channel: String) {
+        val normalized = if (channel == UPDATE_CHANNEL_BETA) UPDATE_CHANNEL_BETA else UPDATE_CHANNEL_STABLE
+        prefs(ctx).edit().putString(KEY_UPDATE_CHANNEL, normalized).apply()
+    }
+
+    fun isBetaUpdateChannel(ctx: Context): Boolean = getUpdateChannel(ctx) == UPDATE_CHANNEL_BETA
 
     /** 滑動刪除開關（預設開） */
     fun isSwipeToDeleteEnabled(ctx: Context): Boolean =

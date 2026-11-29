@@ -3371,6 +3371,11 @@
     <string name="schedule_sms_title">排程這則回覆</string>
     <string name="schedule_sms_sent">已排程發送</string>
     <string name="schedule_sms_time_hint">發送時間（HH:mm）</string>
+    <string name="update_channel_title">更新通道</string>
+    <string name="update_channel_stable">正式版</string>
+    <string name="update_channel_beta">測試版</string>
+    <string name="update_channel_desc">測試版只會收到以 GitHub pre-release 發佈的版本；切回正式版即不再提示測試版。</string>
+    <string name="update_beta_badge">測試版 v%1$s</string>
     <string name="chat_stop_generating">中斷</string>
     <string name="relationship_back">返回</string>
     <string name="relationship_summary_title">關係摘要（AI）</string>

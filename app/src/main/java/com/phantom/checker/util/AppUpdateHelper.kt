@@ -43,7 +43,9 @@ sealed interface UpdateCheckResult {
         val apkDownloadUrl: String?,
         val htmlUrl: String,
         val releaseNotes: String = "",
-        val sha256DownloadUrl: String? = null
+        val sha256DownloadUrl: String? = null,
+        /** #630 是否為 GitHub pre-release（測試通道） */
+        val isPrerelease: Boolean = false
     ) : UpdateCheckResult
     data class Error(val message: String) : UpdateCheckResult
 }
@@ -53,6 +55,13 @@ object AppUpdateHelper {
     const val REPO_RELEASES_URL = "https://github.com/eric11yothelast-Hwanshen/PhantomCheck/releases"
     private const val LATEST_RELEASE_API =
         "https://api.github.com/repos/eric11yothelast-Hwanshen/PhantomCheck/releases/latest"
+
+    /**
+     * #630 測試通道：GitHub releases 清單（含 prerelease）。
+     * `releases/latest` 天然只回非 prerelease，因此正式通道沿用原 API；測試通道取清單第一個非 draft。
+     */
+    private const val RELEASES_LIST_API =
+        "https://api.github.com/repos/eric11yothelast-Hwanshen/PhantomCheck/releases?per_page=10"
     private const val REPO_PATH_PREFIX = "/eric11yothelast-Hwanshen/PhantomCheck/"
     private const val SHA256_PREFS_NAME = "phantom_apk_sha256_cache"
     private const val KEY_SHA256_URL_PREFIX = "sha256_url_"
@@ -194,8 +203,10 @@ object AppUpdateHelper {
 
     suspend fun checkLatestRelease(ctx: Context): UpdateCheckResult = withContext(Dispatchers.IO) {
         val localVersion = getRuntimeVersionName(ctx)
+        // #630 通道分流：beta 取 releases 清單第一個非 draft；stable 取 releases/latest（API 天然排除 prerelease）
+        val beta = PhantomPrefs.isBetaUpdateChannel(ctx)
         val request = Request.Builder()
-            .url(LATEST_RELEASE_API)
+            .url(if (beta) RELEASES_LIST_API else LATEST_RELEASE_API)
             .header("User-Agent", "PhantomCheck-Android")
             .header("Accept", "application/vnd.github+json")
             .get()
@@ -216,12 +227,14 @@ object AppUpdateHelper {
                 if (body.isBlank()) {
                     return@withContext UpdateCheckResult.Error(com.phantom.checker.PhantomApplication.str(R.string.update_s_38b21c))
                 }
-                val json = JSONObject(body)
+                val json = selectRelease(body, beta)
+                    ?: return@withContext UpdateCheckResult.Error(com.phantom.checker.PhantomApplication.str(R.string.update_s_6aa1c4))
                 val tagName = json.optString("tag_name", "").trim()
                 val cleanRemote = normalizeVersion(tagName)
                 if (cleanRemote.isBlank()) {
                     return@withContext UpdateCheckResult.Error(com.phantom.checker.PhantomApplication.str(R.string.update_s_6aa1c4))
                 }
+                val isPrerelease = json.optBoolean("prerelease", false)
                 val publishedRaw = json.optString("published_at", "").trim()
                 val publishedDate = if (publishedRaw.length >= 10) publishedRaw.take(10) else com.phantom.checker.PhantomApplication.str(R.string.update_s_be1965)
                 val rawHtmlUrl = json.optString("html_url", REPO_RELEASES_URL).ifBlank { REPO_RELEASES_URL }
@@ -280,7 +293,8 @@ object AppUpdateHelper {
                     apkDownloadUrl = releaseApkUrl,
                     htmlUrl = htmlUrl,
                     releaseNotes = releaseNotes,
-                    sha256DownloadUrl = sha256Url
+                    sha256DownloadUrl = sha256Url,
+                    isPrerelease = isPrerelease
                 )
             }
         } catch (e: CancellationException) {
@@ -298,6 +312,28 @@ object AppUpdateHelper {
 
     fun normalizeVersion(raw: String): String =
         raw.trim().removePrefix("v").removePrefix("V").substringBefore("-")
+
+    /**
+     * #630 通道過濾（純函式，可單元測試）：
+     * - beta：清單中第一個非 draft（允許 prerelease）
+     * - stable：第一個非 draft 且非 prerelease（防禦性過濾，避免通道切換瞬間競態）
+     */
+    internal fun pickReleaseJson(candidates: List<JSONObject>, beta: Boolean): JSONObject? =
+        candidates.firstOrNull { rel ->
+            !rel.optBoolean("draft", false) && (beta || !rel.optBoolean("prerelease", false))
+        }
+
+    internal fun selectRelease(body: String, beta: Boolean): JSONObject? = try {
+        if (beta) {
+            val arr = org.json.JSONArray(body)
+            val list = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+            pickReleaseJson(list, beta = true)
+        } else {
+            JSONObject(body)
+        }
+    } catch (_: Exception) {
+        null
+    }
 
     fun compareSemVer(remote: String, local: String): Int {
         val rParts = normalizeVersion(remote).split(".").map { it.toIntOrNull() ?: 0 }

@@ -3371,6 +3371,11 @@
     <string name="schedule_sms_title">Schedule this reply</string>
     <string name="schedule_sms_sent">Reply scheduled</string>
     <string name="schedule_sms_time_hint">Send at (HH:mm)</string>
+    <string name="update_channel_title">Update channel</string>
+    <string name="update_channel_stable">Stable</string>
+    <string name="update_channel_beta">Beta</string>
+    <string name="update_channel_desc">Beta only receives builds published as GitHub pre-releases. Switch back to Stable to stop beta prompts.</string>
+    <string name="update_beta_badge">Beta v%1$s</string>
     <string name="chat_stop_generating">Stop</string>
     <string name="relationship_back">Back</string>
     <string name="relationship_summary_title">Relationship Summary (AI)</string>
