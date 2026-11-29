@@ -1,4 +1,4 @@
-package com.phantom.checker.desktop
+﻿package com.phantom.checker.desktop
 
 import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
@@ -206,7 +206,7 @@ data class DesktopUpdateCheckResult(
 
 object DesktopSettingsStore {
 
-    const val CURRENT_DESKTOP_VERSION = "0.11.1"
+    const val CURRENT_DESKTOP_VERSION = "0.12.0"
     private const val WIN_RUN_REG_KEY = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run"
     private const val WIN_RUN_VALUE_NAME = "PhantomCheckDesktop"
     private val validStartupTabs = setOf("MESSAGES", "STATS", "TODOS", "CHAT", "RULES", "SETTINGS", "HOME", "REPORTS", "TOOLS")

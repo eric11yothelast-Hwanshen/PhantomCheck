@@ -1,4 +1,4 @@
-import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+﻿import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 plugins {
     id("org.jetbrains.kotlin.jvm")
@@ -6,7 +6,7 @@ plugins {
     id("org.jetbrains.compose")
 }
 
-val desktopVersion = "0.11.1"
+val desktopVersion = "0.12.0"
 
 group = "com.phantom.checker.desktop"
 version = desktopVersion

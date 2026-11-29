@@ -3,6 +3,41 @@
 本專案遵循 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/) 格式，並採用語意化版本控制。
 This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses Semantic Versioning.
 
+## [6.0.0] - 2026-11-29
+
+- **Tag 比較**：[`v5.6.1...v6.0.0`](https://github.com/eric11yothelast-Hwanshen/PhantomCheck/compare/v5.6.1...v6.0.0)（`versionCode = 67`、`versionName = "6.0.0"`；桌面端 `desktopVersion = "0.12.0"`）
+- **發佈資產**：簽章 `app-release.apk`、`PhantomCheckDesktop-0.12.0-setup.exe`，並附 `.sha256` 校驗檔。
+
+### 新增
+- **#633 AI 排程任務**：對話頁「主動訊息」旁新增「排程」入口；支援自然語言一句話建立（先確認卡再入庫）、一次性／每日／每週／每月／自訂間隔、每週錨定星期與每月錨定日（短月自動夾月底）、上限 10 個啟用中排程；單排程與全域雙層聯網開關，關閉或 AI 失敗時回落純本機並標示「離線生成」；AlarmManager 精確觸發（拒絕時降級）＋ WorkManager 間隔任務，開機與時區變更皆自動重排。
+- **#634 排程發送＋5 秒撤回緩衝**：所有 SMS 發送（AutoReply、通知快速回覆、對話頁直送、排程發送）統一走 `PendingSendQueue`，真實發送延後 5 秒、可撤回、fire id 去重；排程發送持久化並於 session 失效時改發「排程回覆已失效」通知；新增「發送設定」開關。
+- **#630 更新通道（正式版／測試版）**：手機與桌面端皆可切換；正式通道只收非 pre-release，測試通道接收 GitHub pre-release 並顯示「測試版 vX」；發佈流程一律先以 pre-release 產出，升格正式版只需取消勾選。
+- **#635 / #641 / #643 UI 大改版**：主導覽收斂為 4 核心＋「我的」中樞、首頁 Bento 摘要與骨架屏、AI 回覆無邊框全寬排版、懸浮膠囊輸入 Dock（模型切換／Token 粗估）、設定健康度四燈橫幅與進階摺疊抽屜、11 款小工具統一玻璃底板、桌面 64px 導航軌＋320px 中欄三欄佈局。
+
+### 修復
+- **#632 未讀清單與統計矛盾**：`unreadPaged` 等分類查詢補 `isOwn=0` 與統計對齊，統計與清單改同一 Room 交易快照；新增 debug-only 診斷 log。
+- **#636 批次稽核**：排程發送不再繞過 5 秒緩衝；session 失效／發送失敗通知可點擊回主頁；時區變更同步重排 AI 排程與排程簡訊。
+- **#631 引用至 AI 入口補齊**：對話頁長按／多選、App 群組「引用最新一則」、中央堆疊卡、訊息詳情、全域搜尋皆可引用；跨 Activity 以 `PendingQuoteStore` 持久化並回跳 AI 助手分頁。
+
+### 變更
+- 主導覽由 6 個入口收斂為 4 個；記憶、洞察、桌面連線、詐騙中心、權限體檢、標籤與設定集中於「我的」中樞，既有深連結與小工具跳轉全部保留。
+
+### 已知限制
+- 桌面端 36px 自訂標題列未隨此版本交付（自訂列視窗控制鍵在 Compose Multiplatform 1.12.1 下無法渲染，為避免無關閉鈕已回退原生標題列）；桌面迷你通知中心與共享元素轉場亦延後處理。
+
+### English
+- **Tag Compare**: [`v5.6.1...v6.0.0`](https://github.com/eric11yothelast-Hwanshen/PhantomCheck/compare/v5.6.1...v6.0.0) (`versionCode = 67`, `versionName = "6.0.0"`; Desktop `desktopVersion = "0.12.0"`)
+- **Release Assets**: signed `app-release.apk`, `PhantomCheckDesktop-0.12.0-setup.exe`, plus `.sha256` checksums.
+- **Added (#633 AI scheduled tasks)**: a "Schedule" entry next to "Proactive messages"; natural-language one-sentence creation with a confirmation card, one-off / daily / weekly / monthly / custom interval, weekday and day-of-month anchors (short months clamp to month end), max 10 active tasks; per-task and global network toggles with offline fallback labelled "offline generated"; exact alarms with graceful degradation plus WorkManager intervals, rescheduled on boot and timezone change.
+- **Added (#634 Scheduled sending + 5-second undo buffer)**: every SMS path (AutoReply, notification quick reply, in-thread send, scheduled send) goes through `PendingSendQueue` with a real 5-second delay, undo, and fire-id de-duplication; scheduled sends persist in Room and notify "scheduled reply expired" when the session is gone; new "Sending settings" toggles.
+- **Added (#630 Update channels)**: stable / beta channel switch on both platforms; stable only sees non-prerelease builds, beta receives GitHub pre-releases labelled "Beta vX"; releases are always published as pre-release first and promoted by unchecking the flag.
+- **Added (#635 / #641 / #643 UI overhaul)**: 4-entry navigation with a "Me" hub, Bento dashboard and shimmer skeleton, borderless full-width AI replies, floating input dock (model switcher / token estimate), settings health banner and collapsible advanced drawer, unified glass widget background for all 11 widgets, desktop 64px rail + 320px middle column.
+- **Fixed (#632 Unread mismatch)**: category queries now filter `isOwn = 0` to match the stats card and both read from a single Room transaction snapshot; debug-only diagnostics added.
+- **Fixed (#636 batch audit)**: scheduled sends no longer bypass the 5-second buffer; session-expired / send-failed notifications are tappable; timezone changes reschedule AI tasks and scheduled SMS.
+- **Fixed (#631 Quote-to-AI entries)**: conversation long-press and multi-select, app-group "quote latest", center stack card, message detail and global search all support quoting; cross-activity state is persisted via `PendingQuoteStore` and returns to the AI assistant tab.
+- **Changed**: navigation collapsed from 6 entries to 4; memory, insights, desktop link, scam center, permission check, tags and settings live in the "Me" hub while all existing deep links and widget jumps keep working.
+- **Known limitation**: the desktop 36px custom title bar is not part of this release (its window-control buttons do not render under Compose Multiplatform 1.12.1, so the native title bar was kept); the desktop mini notification center and shared-element transitions are also deferred.
+
 ## [5.6.1] - 2026-11-29
 
 - **Tag 比較**：[`v5.6.0...v5.6.1`](https://github.com/eric11yothelast-Hwanshen/PhantomCheck/compare/v5.6.0...v5.6.1)（`versionCode = 66`、`versionName = "5.6.1"`；桌面端 `desktopVersion = "0.11.1"`）
