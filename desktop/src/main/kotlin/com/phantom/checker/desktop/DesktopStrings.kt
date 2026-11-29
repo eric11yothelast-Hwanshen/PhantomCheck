@@ -304,13 +304,6 @@ object DesktopStrings {
     val updateRunInstallerBtn get() = t("啟動安裝程式", "Launch Installer")
     val updateInstallerLaunched get() = t("已啟動安裝程式", "Installer launched")
     val updateUpToDate get() = t("目前已是最新版本", "You are up to date")
-    // #630 更新通道
-    val updateChannelLabel get() = t("更新通道", "Update channel")
-    val updateChannelStable get() = t("正式版", "Stable")
-    val updateChannelBeta get() = t("測試版", "Beta")
-    val updateChannelStableActive get() = t("僅接收正式版更新", "Stable releases only")
-    val updateChannelBetaActive get() = t("接收測試版（pre-release）更新", "Includes pre-release builds")
-    val betaBadge get() = t("測試版", "Beta")
     val updateNotifTitle get() = t("PhantomCheck 桌面端有新版本", "PhantomCheck Desktop Update Available")
     val openLinkFailed get() = t("無法開啟外部連結", "Failed to open external link")
     val aboutTitle get() = t("關於 PhantomCheck 桌面端", "About PhantomCheck Desktop")

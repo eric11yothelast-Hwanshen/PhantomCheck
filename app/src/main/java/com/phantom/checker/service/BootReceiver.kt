@@ -70,8 +70,6 @@ class BootReceiver : BroadcastReceiver() {
                     }
                 }
                 TaskTemplateScheduler.rescheduleAllEnabled(appCtx)
-                // #634 重開機重排所有未送出的排程簡訊
-                runCatching { ScheduledSendScheduler.rescheduleAll(appCtx) }
 
                 notifyIfListenerDisabled(appCtx)
             } catch (e: CancellationException) {

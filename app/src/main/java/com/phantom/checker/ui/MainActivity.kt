@@ -369,50 +369,6 @@ private fun mapLegacyTabExtra(raw: String?): Pair<MainTab, InsightSubTab?>? = wh
     else -> null
 }
 
-/**
- * #632 矛盾根因診斷（僅 debug build）：在同一個交易快照下 dump
- * statsOverview 未讀數、unreadPaged raw count、filter 來源、時間戳與資料庫版本。
- * Release 不會呼叫，零成本。
- */
-private suspend fun logUnreadMismatch(
-    dao: com.phantom.checker.data.MessageDao,
-    filter: MessageFilter,
-    statsUnread: Int,
-    db: com.phantom.checker.data.AppDatabase
-) {
-    val raw = runCatching { dao.unreadCountRaw() }.getOrDefault(-1)
-    val incoming = runCatching { dao.unreadCountIncoming() }.getOrDefault(-1)
-    val dbVersion = runCatching { db.openHelper.readableDatabase.version }.getOrDefault(-1)
-    android.util.Log.d(
-        "PhantomUnreadDiag",
-        "ts=${System.currentTimeMillis()} filter=$filter statsUnread=$statsUnread " +
-            "pagedRows=0 rawUnread=$raw incomingUnread=$incoming dbVersion=$dbVersion " +
-            "sql=[SELECT * FROM messages WHERE isOwn=0 AND isRead=0 ORDER BY timestamp DESC] " +
-            "snapshot=Room.withTransaction"
-    )
-}
-
-/** #635 「我的」中樞列：單一入口收納記憶／洞察／連線／詐騙中心／權限／標籤／設定 */
-@Composable
-private fun MeHubRow(label: String, icon: ImageVector, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary
-        )
-        Text(text = label, style = MaterialTheme.typography.bodyMedium)
-    }
-}
-
 private fun isNotificationListenerEnabled(context: Context): Boolean {
     return NotificationManagerCompat.getEnabledListenerPackages(context)
         .contains(context.packageName)
@@ -510,8 +466,6 @@ private fun PhantomCheckApp(
     var requestedMemoryFilter by remember { mutableStateOf<String?>(null) }
     val saveableStateHolder = rememberSaveableStateHolder()
     var showSearchBar by remember { mutableStateOf(false) }
-    // #635 主導覽收斂：「我的」中樞 sheet（記憶／洞察／桌面連線／詐騙中心／權限／標籤／設定）
-    var showMeHub by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var searchRiskFilter by remember { mutableStateOf(SearchRiskFilter.ALL) }
     var refreshTrigger by remember { mutableIntStateOf(0) }
@@ -580,14 +534,26 @@ private fun PhantomCheckApp(
         val limited = unique.take(com.phantom.checker.shared.QuotePromptTemplate.MAX_QUOTES)
         val dropped = unique.size - limited.size
         scope.launch {
-            // #631 引用資料流唯一工廠（集中過濾 isOwn=1、復用既有 QuotePromptItem 格式）
-            val items = com.phantom.checker.util.QuoteItemFactory.fromIds(appCtx, limited)
-            if (items.isEmpty()) {
-                snackbarHostState.showSnackbar(resCtx.getString(R.string.quote_own_message_unsupported))
-                return@launch
+            val items = withContext(Dispatchers.IO) {
+                val db = AppDatabaseHolder.db(appCtx)
+                val fmt = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault())
+                val byId = db.messageDao().byIds(limited).associateBy { it.id }
+                limited.mapNotNull { id -> byId[id] }.map { m ->
+                    val tags = runCatching { db.tagDao().tagsForMessage(m.id).map { it.name }.take(4) }
+                        .getOrDefault(emptyList())
+                    com.phantom.checker.shared.QuotePromptItem(
+                        messageId = m.id,
+                        appLabel = m.appLabel.ifBlank { m.packageName },
+                        sender = m.sender,
+                        timeText = runCatching { fmt.format(java.util.Date(m.timestamp)) }.getOrDefault(""),
+                        content = m.content,
+                        riskLabel = m.riskLabel,
+                        riskScore = m.riskScore,
+                        tags = tags
+                    )
+                }
             }
-            // 同步寫入持久化佇列，旋轉／程序重建後仍可恢復
-            com.phantom.checker.util.PendingQuoteInbox.offer(appCtx, items)
+            if (items.isEmpty()) return@launch
             pendingQuotes = items
             isMultiSelectMode = false
             selectedMessageIds = emptySet()
@@ -735,12 +701,6 @@ private fun PhantomCheckApp(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                // #631 跨 Activity 引用：其他 Activity 寫入 PendingQuoteInbox 後回到本頁時取出
-                val incomingQuotes = com.phantom.checker.util.PendingQuoteInbox.peek(appCtx)
-                if (incomingQuotes.isNotEmpty()) {
-                    pendingQuotes = incomingQuotes.take(com.phantom.checker.shared.QuotePromptTemplate.MAX_QUOTES)
-                    selectedTab = MainTab.ASSISTANT
-                }
                 isListenerEnabled = isNotificationListenerEnabled(appCtx)
                 hasPostNotifications = isPostNotificationsGranted(appCtx)
                 isBatteryWhitelistOk = isBatteryOptimizationIgnored(appCtx)
@@ -788,11 +748,9 @@ private fun PhantomCheckApp(
         }
     }
 
-    // #632 統一快照：統計卡與清單在同一個 Room 交易內讀取，避免時序錯位造成「清單空但統計 N」
-    suspend fun queryFilteredPage(
-        offset: Int,
-        dao: com.phantom.checker.data.MessageDao
-    ): List<MessageEntity> = when (val f = activeFilter) {
+    suspend fun queryFilteredPage(offset: Int): List<MessageEntity> = withContext(Dispatchers.IO) {
+        val dao = AppDatabaseHolder.db(appCtx).messageDao()
+        when (val f = activeFilter) {
             MessageFilter.All -> dao.paged(PAGE_SIZE, offset)
             MessageFilter.Unread -> dao.unreadPaged(PAGE_SIZE, offset)
             MessageFilter.Starred -> dao.starredPaged(PAGE_SIZE, offset)
@@ -802,6 +760,7 @@ private fun PhantomCheckApp(
             MessageFilter.Todoed -> dao.todoedPaged(PAGE_SIZE, offset)
             is MessageFilter.Tag -> dao.byTagPaged(f.tag.id, PAGE_SIZE, offset)
         }
+    }
 
     // 依分頁、篩選或搜尋詞載入資料（15s TTL 快取，切換分頁不重複查詢 DB）
     LaunchedEffect(selectedTab, insightSubTab, searchQuery, activeFilter, refreshTrigger) {
@@ -846,7 +805,7 @@ private fun PhantomCheckApp(
                 )
             } else {
                 when (selectedTab) {
-                    MainTab.MESSAGES -> db.withTransaction {
+                    MainTab.MESSAGES -> {
                         val overview = dao.statsOverview(startOfDay)
                         val loadedTags = db.tagDao().all()
                         val loadedTagCounts = db.tagDao().allTagCounts()
@@ -912,11 +871,7 @@ private fun PhantomCheckApp(
                                 appGroups = loadedAppGroups
                             )
                         } else {
-                            val page = queryFilteredPage(0, dao)
-                            // #632 矛盾診斷：同一交易快照下比對統計與清單，僅 debug build 輸出
-                            if (com.phantom.checker.BuildConfig.DEBUG && page.isEmpty() && overview.unread > 0) {
-                                logUnreadMismatch(dao, activeFilter, overview.unread, db)
-                            }
+                            val page = queryFilteredPage(0)
                             val pageTags = if (page.isEmpty()) {
                                 emptyMap()
                             } else {
@@ -1098,14 +1053,6 @@ private fun PhantomCheckApp(
             title = { Text(stringResource(R.string.main_s_0712f5)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (update.isPrerelease) {
-                        Text(
-                            text = stringResource(R.string.update_beta_badge, update.latestVersion),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.warning
-                        )
-                    }
                     Text(
                         stringResource(R.string.main_s_8e723c, update.latestVersion, update.publishedDate),
                         style = MaterialTheme.typography.bodyMedium,
@@ -1161,26 +1108,6 @@ private fun PhantomCheckApp(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.main_s_47bfac, target.appLabel))
-                    // #631 App 群組選單：引用該 App 最新一則（isOwn=0）訊息至 AI
-                    OutlinedButton(
-                        onClick = {
-                            val pkg = target.packageName
-                            actionTargetApp = null
-                            scope.launch {
-                                val latest = withContext(Dispatchers.IO) {
-                                    AppDatabaseHolder.db(appCtx).messageDao().latestIncomingByApp(pkg)
-                                }
-                                if (latest == null) {
-                                    snackbarHostState.showSnackbar(resCtx.getString(R.string.quote_latest_none, target.appLabel))
-                                } else {
-                                    quoteMessageIdsToAi(listOf(latest.id))
-                                }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(stringResource(R.string.quote_latest_to_ai))
-                    }
                     OutlinedButton(
                         onClick = {
                             deleteAppConfirm = target
@@ -1890,8 +1817,6 @@ private fun PhantomCheckApp(
                         }
                     }
                 } else if (LocalConfiguration.current.screenWidthDp < 600) {
-                    // #635 主導覽收斂為 4 個核心入口：總覽／AI 助手／記憶與待辦／我的
-                    val primaryTabs = listOf(MainTab.MESSAGES, MainTab.ASSISTANT, MainTab.NOTES)
                     val isCompactTabBar = tabBarDisplayMode == TabBarDisplayMode.COMPACT
                     AnimatedVisibility(
                         visible = tabBarDisplayMode != TabBarDisplayMode.AUTO_HIDE || tabBarVisible,
@@ -1899,24 +1824,23 @@ private fun PhantomCheckApp(
                         exit = slideOutVertically(targetOffsetY = { it }) + fadeOut()
                     ) {
                         LiquidGlassTabBar(
-                            tabCount = 4,
-                            selectedTabIndex = primaryTabs.indexOf(selectedTab).takeIf { it >= 0 } ?: 3,
+                            tabCount = MainTab.entries.size,
+                            selectedTabIndex = selectedTab.ordinal,
                             glassState = glassState,
                             compact = isCompactTabBar,
                             onSelect = { index ->
                                 haptic(HapticFeedbackType.TextHandleMove)
-                                if (index < primaryTabs.size) {
-                                    selectedTab = primaryTabs[index]
-                                } else {
-                                    showMeHub = true
-                                }
+                                selectedTab = MainTab.entries[index]
                             },
                             tabs = {
-                                primaryTabs.forEach { tab ->
+                                MainTab.entries.forEach { tab ->
                                     val icon = when (tab) {
                                         MainTab.MESSAGES -> Icons.Default.Email
                                         MainTab.ASSISTANT -> AutoAwesomeIcon
-                                        else -> Icons.Default.Edit
+                                        MainTab.NOTES -> Icons.Default.Edit
+                                        MainTab.MEMORY -> MemoryIcon
+                                        MainTab.INSIGHT -> Icons.Default.Person
+                                        MainTab.LINK -> LinkDevicesIcon
                                     }
                                     val tabLabel = stringResource(tab.titleRes)
                                     val itemModifier = Modifier
@@ -1925,10 +1849,24 @@ private fun PhantomCheckApp(
                                             val rect = coords.boundsInRoot()
                                             when (tab) {
                                                 MainTab.ASSISTANT -> targetBounds = targetBounds + (OnboardingTargets.AI_ASSISTANT_TAB to rect)
+                                                MainTab.MEMORY -> targetBounds = targetBounds + (OnboardingTargets.MEMORY_TAB to rect)
                                                 MainTab.NOTES -> targetBounds = targetBounds + (OnboardingTargets.NOTES_TAB to rect)
-                                                else -> Unit
+                                                MainTab.INSIGHT -> targetBounds = targetBounds +
+                                                    (OnboardingTargets.PARTNER_TAB to rect) +
+                                                    (OnboardingTargets.STATS_TAB to rect)
+                                                MainTab.MESSAGES -> Unit
+                                                MainTab.LINK -> Unit
                                             }
                                         }
+                                    val customIcon: (@Composable () -> Unit)? = if (tab == MainTab.INSIGHT && partnerAvatarBitmap != null) {
+                                        {
+                                            com.phantom.checker.util.AssistantAvatarCircle(
+                                                avatarBitmap = partnerAvatarBitmap,
+                                                assistantName = partnerTabLabel,
+                                                size = if (isCompactTabBar) 20.dp else 22.dp
+                                            )
+                                        }
+                                    } else null
                                     LiquidGlassTabBarItem(
                                         selected = selectedTab == tab,
                                         onClick = {
@@ -1938,21 +1876,10 @@ private fun PhantomCheckApp(
                                         icon = icon,
                                         label = tabLabel,
                                         modifier = itemModifier,
-                                        compact = isCompactTabBar
+                                        compact = isCompactTabBar,
+                                        customIcon = customIcon
                                     )
                                 }
-                                // 第 4 個核心入口：我的（記憶／洞察／桌面連線／詐騙中心／權限／標籤／設定）
-                                LiquidGlassTabBarItem(
-                                    selected = primaryTabs.indexOf(selectedTab) < 0,
-                                    onClick = {
-                                        haptic(HapticFeedbackType.TextHandleMove)
-                                        showMeHub = true
-                                    },
-                                    icon = Icons.Default.Person,
-                                    label = stringResource(R.string.tab_me),
-                                    modifier = Modifier.weight(1f),
-                                    compact = isCompactTabBar
-                                )
                             }
                         )
                     }
@@ -2277,7 +2204,6 @@ private fun PhantomCheckApp(
                         todayCount = todayCount,
                         unreadCount = unreadCount,
                         todayScamCount = todayScamCount,
-                        onOpenHub = { showMeHub = true },
                         favoritePackages = favoritePackages,
                         mutedPackages = mutedPackages,
                         appGroups = appGroups,
@@ -2322,12 +2248,7 @@ private fun PhantomCheckApp(
                             if (!isLoadingMore && hasMoreFiltered) {
                                 scope.launch {
                                     isLoadingMore = true
-                                    val next = withContext(Dispatchers.IO) {
-                                        queryFilteredPage(
-                                            filteredMessages.size,
-                                            AppDatabaseHolder.db(appCtx).messageDao()
-                                        )
-                                    }
+                                    val next = queryFilteredPage(filteredMessages.size)
                                     val nextTags = if (next.isEmpty()) {
                                         emptyMap()
                                     } else {
@@ -2433,10 +2354,7 @@ private fun PhantomCheckApp(
                                 requestedBriefingMsgId = requestedBriefingMsgId,
                                 onConsumedBriefingMsgId = onConsumedBriefingMsgId,
                                 initialQuotes = pendingQuotes,
-                                onConsumedInitialQuotes = {
-                                    pendingQuotes = emptyList()
-                                    com.phantom.checker.util.PendingQuoteInbox.clear(appCtx)
-                                }
+                                onConsumedInitialQuotes = { pendingQuotes = emptyList() }
                             )
                         }
                     }
@@ -2553,70 +2471,6 @@ private fun PhantomCheckApp(
             MainTab.ASSISTANT -> GlobalSearchScope.ALL
             MainTab.LINK -> GlobalSearchScope.ALL
         }
-        if (showMeHub) {
-            ModalBottomSheet(
-                onDismissRequest = { showMeHub = false },
-                containerColor = Color.Transparent
-            ) {
-                PhantomFloatingSurface(
-                    modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 20.dp,
-                    contentPadding = 0.dp
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.me_hub_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = stringResource(R.string.me_hub_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        MeHubRow(stringResource(R.string.hub_memory), Icons.Default.Person) {
-                            showMeHub = false
-                            selectedTab = MainTab.MEMORY
-                        }
-                        MeHubRow(stringResource(R.string.hub_insight), Icons.Default.Person) {
-                            showMeHub = false
-                            selectedTab = MainTab.INSIGHT
-                        }
-                        MeHubRow(stringResource(R.string.hub_link), LinkDevicesIcon) {
-                            showMeHub = false
-                            selectedTab = MainTab.LINK
-                        }
-                        MeHubRow(stringResource(R.string.hub_scam), Icons.Default.Refresh) {
-                            showMeHub = false
-                            ctx.startActivity(Intent(ctx, ScamCenterActivity::class.java))
-                        }
-                        MeHubRow(stringResource(R.string.hub_permission), Icons.Default.Settings) {
-                            showMeHub = false
-                            ctx.startActivity(Intent(ctx, PermissionHubActivity::class.java))
-                        }
-                        MeHubRow(stringResource(R.string.hub_tags), Icons.Default.Edit) {
-                            showMeHub = false
-                            ctx.startActivity(Intent(ctx, TagManagementActivity::class.java))
-                        }
-                        MeHubRow(stringResource(R.string.hub_assistant), Icons.Default.Email) {
-                            showMeHub = false
-                            ctx.startActivity(Intent(ctx, AssistantHubActivity::class.java))
-                        }
-                        MeHubRow(stringResource(R.string.hub_settings), Icons.Default.Settings) {
-                            showMeHub = false
-                            ctx.startActivity(Intent(ctx, SettingsActivity::class.java))
-                        }
-                        Spacer(Modifier.height(12.dp))
-                    }
-                }
-            }
-        }
         PhantomGlobalSearchOverlay(
             visible = showSearchBar,
             query = searchQuery,
@@ -2631,10 +2485,6 @@ private fun PhantomCheckApp(
             isLoadingMessages = isLoading,
             onOpenMessageDetail = { messageId ->
                 ctx.startActivity(MessageDetailActivity.createIntent(ctx, messageId))
-            },
-            onQuoteMessage = { msg ->
-                // #631 全域搜尋引用至 AI（同一資料流；自己送出的訊息不引用）
-                quoteMessagesToAi(listOf(msg))
             },
             onOpenSettings = { settingId, legacyCardKey ->
                 ctx.startActivity(

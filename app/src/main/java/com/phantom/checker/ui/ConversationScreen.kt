@@ -73,7 +73,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -258,10 +257,6 @@ fun ConversationScreen(
     var isSendingReply by remember { mutableStateOf(false) }
     var scrollToBottomPending by remember { mutableStateOf(false) }
     var pendingSmsConfirm by remember { mutableStateOf<PendingSmsConfirm?>(null) }
-    var smsScheduleTime by remember { mutableStateOf("") }
-    var showSendSettings by remember { mutableStateOf(false) }
-    var sendBufferEnabled by remember { mutableStateOf(PhantomPrefs.isSendBufferEnabled(appCtx)) }
-    var scheduledSendEnabled by remember { mutableStateOf(PhantomPrefs.isScheduledSendEnabled(appCtx)) }
 
     val isImeVisible = WindowInsets.isImeVisible
     LaunchedEffect(isImeVisible) {
@@ -291,26 +286,6 @@ fun ConversationScreen(
     BackHandler(enabled = isMultiSelectMode) {
         isMultiSelectMode = false
         selectedMessageIds = emptySet()
-    }
-
-    // #631 引用至 AI：長按 sheet 與多選批次列共用同一條資料流（QuoteItemFactory → PendingQuoteInbox → MainActivity ASSISTANT）
-    val quoteSelectionsToAi: (Collection<Long>) -> Unit = quoteSel@{ ids ->
-        val picked = messages.filter { it.id in ids && !it.isOwn }
-        if (picked.isEmpty()) {
-            scope.launch { snackbarHostState.showSnackbar(resCtx.getString(R.string.quote_own_message_unsupported)) }
-            return@quoteSel
-        }
-        scope.launch {
-            val items = com.phantom.checker.util.QuoteItemFactory.fromMessages(appCtx, picked)
-            if (items.isEmpty()) {
-                snackbarHostState.showSnackbar(resCtx.getString(R.string.quote_own_message_unsupported))
-                return@launch
-            }
-            com.phantom.checker.util.PendingQuoteInbox.sendToAssistant(ctx, items)
-            isMultiSelectMode = false
-            selectedMessageIds = emptySet()
-            sheetMessage = null
-        }
     }
 
     val shouldLoadOlder by remember {
@@ -538,125 +513,90 @@ fun ConversationScreen(
             onDismissRequest = { pendingSmsConfirm = null },
             title = { Text("${stringResource(R.string.conv_s_53fe74)} (SMS)") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("${stringResource(R.string.notif_reply_rx_s_74cc37)}\n\n${pending.phone}\n${pending.text}")
-                    // #634 排程發送：指定時間自動送出（持久化，重開機不丟）
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = smsScheduleTime,
-                            onValueChange = { smsScheduleTime = it },
-                            modifier = Modifier.width(130.dp),
-                            label = { Text(stringResource(R.string.schedule_sms_time_hint)) },
-                            singleLine = true
-                        )
-                        TextButton(
-                            enabled = Regex("^\\d{1,2}:\\d{2}$").matches(smsScheduleTime.trim()) &&
-                                PhantomPrefs.isScheduledSendEnabled(appCtx),
-                            onClick = {
-                                val (hh, mm) = smsScheduleTime.trim().split(":").let {
-                                    it[0].toIntOrNull() to it[1].toIntOrNull()
-                                }
-                                if (hh == null || mm == null || hh !in 0..23 || mm !in 0..59) return@TextButton
-                                val zone = java.time.ZoneId.systemDefault()
-                                var at = java.time.ZonedDateTime.now(zone)
-                                    .withHour(hh).withMinute(mm).withSecond(0).withNano(0)
-                                if (!at.isAfter(java.time.ZonedDateTime.now(zone))) at = at.plusDays(1)
-                                val target = pending
-                                pendingSmsConfirm = null
-                                scope.launch {
-                                    com.phantom.checker.service.ScheduledSendScheduler.schedule(
-                                        appCtx,
-                                        com.phantom.checker.data.ScheduledSendEntity(
-                                            phone = target.phone,
-                                            body = target.text,
-                                            packageName = packageName,
-                                            appLabel = appLabel,
-                                            conversationKey = conversationKey,
-                                            sendAt = at.toInstant().toEpochMilli()
-                                        )
-                                    )
-                                    snackbarHostState.showSnackbar(resCtx.getString(R.string.schedule_sms_sent))
-                                }
-                            }
-                        ) { Text(stringResource(R.string.schedule_sms_title)) }
-                    }
-                }
+                Text("${stringResource(R.string.notif_reply_rx_s_74cc37)}\n\n${pending.phone}\n${pending.text}")
             },
             confirmButton = {
                 Button(
                     enabled = !isSendingReply,
                     onClick = {
-                        val target = pending
                         pendingSmsConfirm = null
                         if (isSendingReply) return@Button
                         isSendingReply = true
                         scope.launch {
-                            val isGenuine = withContext(Dispatchers.IO) {
-                                ReplyProxyReceiver.isGenuineSmsSource(appCtx, packageName)
-                            }
-                            val hasPerm = ContextCompat.checkSelfPermission(
-                                appCtx,
-                                Manifest.permission.SEND_SMS
-                            ) == PackageManager.PERMISSION_GRANTED
-                            if (!isGenuine || !hasPerm) {
-                                isSendingReply = false
-                                snackbarHostState.showSnackbar(resCtx.getString(R.string.notif_reply_rx_s_74cc37))
-                                return@launch
-                            }
-                            // #634 統一走 PendingSendQueue：真實發送延後 5 秒，期間可撤回
-                            com.phantom.checker.service.PendingSendQueue.enqueue(
-                                ctx = appCtx,
-                                phone = target.phone,
-                                body = target.text,
-                                conversationKey = conversationKey
-                            ) {
-                                try {
-                                    if (com.phantom.checker.service.SmsSender.send(appCtx, target.phone, target.text)) {
-                                        withContext(Dispatchers.IO) {
-                                            NotificationCollectorService.recordOwnReplyEcho(
-                                                ctx = appCtx,
-                                                packageName = packageName,
-                                                conversationKey = conversationKey,
-                                                replyText = target.text
-                                            )
-                                            AppDatabaseHolder.db(appCtx).messageDao().insert(
-                                                MessageEntity(
-                                                    packageName = packageName,
-                                                    appLabel = appLabel,
-                                                    sender = "我",
-                                                    content = target.text,
-                                                    timestamp = System.currentTimeMillis(),
-                                                    riskScore = 0,
-                                                    riskLabel = "",
-                                                    riskReason = "",
-                                                    isRead = true,
-                                                    conversationKey = conversationKey,
-                                                    dedupKey = null,
-                                                    isOwn = true
-                                                )
-                                            )
-                                            WidgetUpdater.scheduleRefresh(appCtx)
-                                        }
-                                        ReplyProxyManager.startOrRefreshSession(
-                                            ctx = appCtx,
+                            try {
+                                val sentOk = withContext(Dispatchers.IO) {
+                                    val isGenuine = ReplyProxyReceiver.isGenuineSmsSource(appCtx, packageName)
+                                    val hasPerm = ContextCompat.checkSelfPermission(
+                                        appCtx,
+                                        Manifest.permission.SEND_SMS
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                    if (!isGenuine || !hasPerm) return@withContext false
+                                    val smsManager = resolveSmsManager(appCtx)
+                                        ?: throw IllegalStateException("SmsManager unavailable")
+                                    val parts = smsManager.divideMessage(pending.text)
+                                    if (parts.isNullOrEmpty()) {
+                                        throw IllegalStateException("Empty SMS parts")
+                                    }
+                                    NotificationCollectorService.recordOwnReplyEcho(
+                                        ctx = appCtx,
+                                        packageName = packageName,
+                                        conversationKey = conversationKey,
+                                        replyText = pending.text
+                                    )
+                                    smsManager.sendMultipartTextMessage(
+                                        pending.phone,
+                                        null,
+                                        parts,
+                                        null,
+                                        null
+                                    )
+                                    AppDatabaseHolder.db(appCtx).messageDao().insert(
+                                        MessageEntity(
                                             packageName = packageName,
                                             appLabel = appLabel,
-                                            sender = target.targetSender,
-                                            originalSnippet = target.targetSnippet,
-                                            initialReplyText = target.text,
-                                            conversationKey = conversationKey
+                                            sender = "我",
+                                            content = pending.text,
+                                            timestamp = System.currentTimeMillis(),
+                                            riskScore = 0,
+                                            riskLabel = "",
+                                            riskReason = "",
+                                            isRead = true,
+                                            conversationKey = conversationKey,
+                                            dedupKey = null,
+                                            isOwn = true
                                         )
-                                    }
-                                } catch (_: Exception) {
+                                    )
+                                    WidgetUpdater.scheduleRefresh(appCtx)
+                                    true
                                 }
+                                if (sentOk) {
+                                    ReplyProxyManager.startOrRefreshSession(
+                                        ctx = appCtx,
+                                        packageName = packageName,
+                                        appLabel = appLabel,
+                                        sender = pending.targetSender,
+                                        originalSnippet = pending.targetSnippet,
+                                        initialReplyText = pending.text,
+                                        conversationKey = conversationKey
+                                    )
+                                    scrollToBottomPending = true
+                                    refreshTrigger++
+                                    replyText = ""
+                                    snackbarHostState.showSnackbar(resCtx.getString(R.string.conv_s_a2a8fd))
+                                } else {
+                                    snackbarHostState.showSnackbar(resCtx.getString(R.string.notif_reply_rx_s_74cc37))
+                                }
+                            } catch (e: Exception) {
+                                Log.e("PhantomReply", "ConversationScreen confirmed SMS send failed pkg=$packageName phone=${pending.phone}", e)
+                                snackbarHostState.showSnackbar(
+                                    resCtx.getString(
+                                        R.string.conv_s_e8fa55,
+                                        e.message ?: resCtx.getString(R.string.conv_s_0b3b9c)
+                                    )
+                                )
+                            } finally {
+                                isSendingReply = false
                             }
-                            isSendingReply = false
-                            replyText = ""
-                            refreshTrigger++
-                            snackbarHostState.showSnackbar(resCtx.getString(R.string.send_buffered_hint))
                         }
                     },
                     colors = ButtonDefaults.buttonColors(
@@ -670,50 +610,6 @@ fun ConversationScreen(
             dismissButton = {
                 TextButton(onClick = { pendingSmsConfirm = null }) {
                     Text(stringResource(R.string.common_cancel))
-                }
-            }
-        )
-    }
-
-    if (showSendSettings) {
-        AlertDialog(
-            onDismissRequest = { showSendSettings = false },
-            title = { Text(stringResource(R.string.send_settings_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(stringResource(R.string.send_settings_buffer), modifier = Modifier.weight(1f))
-                        androidx.compose.material3.Switch(
-                            checked = sendBufferEnabled,
-                            onCheckedChange = {
-                                sendBufferEnabled = it
-                                PhantomPrefs.setSendBufferEnabled(appCtx, it)
-                            }
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(stringResource(R.string.send_settings_scheduled), modifier = Modifier.weight(1f))
-                        androidx.compose.material3.Switch(
-                            checked = scheduledSendEnabled,
-                            onCheckedChange = {
-                                scheduledSendEnabled = it
-                                PhantomPrefs.setScheduledSendEnabled(appCtx, it)
-                            }
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showSendSettings = false }) {
-                    Text(stringResource(R.string.common_close))
                 }
             }
         )
@@ -741,15 +637,6 @@ fun ConversationScreen(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
-                // #631 ConversationScreen 長按選單：引用至 AI（自己送出的訊息不可引用）
-                if (!msg.isOwn) {
-                    OutlinedButton(
-                        onClick = { quoteSelectionsToAi(listOf(msg.id)) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(resCtx.getString(R.string.quote_to_ai))
-                    }
-                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1011,15 +898,6 @@ fun ConversationScreen(
                                     )
                                 }
                                 DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.send_settings_open)) },
-                                    onClick = {
-                                        showMenu = false
-                                        sendBufferEnabled = PhantomPrefs.isSendBufferEnabled(appCtx)
-                                        scheduledSendEnabled = PhantomPrefs.isScheduledSendEnabled(appCtx)
-                                        showSendSettings = true
-                                    }
-                                )
-                                DropdownMenuItem(
                                     text = { Text(stringResource(R.string.conv_s_570a33), color = MaterialTheme.colorScheme.error) },
                                     onClick = {
                                         showMenu = false
@@ -1046,11 +924,6 @@ fun ConversationScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        FlowRow(
-                            modifier = Modifier.weight(1f),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
                         TextButton(
                             enabled = selectedMessageIds.isNotEmpty(),
                             onClick = {
@@ -1093,11 +966,6 @@ fun ConversationScreen(
                                 selectedMessageIds = emptySet()
                             }
                         ) { Text(stringResource(R.string.common_cancel)) }
-                        TextButton(
-                            enabled = selectedMessageIds.isNotEmpty(),
-                            onClick = { quoteSelectionsToAi(selectedMessageIds) }
-                        ) { Text(stringResource(R.string.quote_to_ai)) }
-                        }
                     }
                 }
             } else {
@@ -1109,38 +977,6 @@ fun ConversationScreen(
                         .navigationBarsPadding()
                         .imePadding()
                 ) {
-                    // #634 5 秒撤回緩衝倒數列（自訂 duration、每秒刷新；撤回即取消）
-                    val bufferedSends by com.phantom.checker.service.PendingSendQueue.state.collectAsState()
-                    val bufferedHere = bufferedSends.filter { it.conversationKey == conversationKey }
-                    var bufferTick by remember { mutableIntStateOf(0) }
-                    LaunchedEffect(bufferedHere.isNotEmpty()) {
-                        while (bufferedHere.isNotEmpty()) {
-                            kotlinx.coroutines.delay(250)
-                            bufferTick++
-                        }
-                    }
-                    if (bufferedHere.isNotEmpty()) {
-                        val item = bufferedHere.first()
-                        val secondsLeft = ((item.fireAt - System.currentTimeMillis()) / 1000L + 1L).coerceIn(0L, 5L)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = stringResource(R.string.send_buffer_countdown, secondsLeft.toInt()),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.warning
-                            )
-                            TextButton(onClick = {
-                                com.phantom.checker.service.PendingSendQueue.cancel(item.id)
-                            }) {
-                                Text(stringResource(R.string.send_buffer_undo))
-                            }
-                        }
-                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

@@ -150,8 +150,7 @@ fun DesktopSettingsCenter(
             when (val res = DesktopUpdater.checkForUpdate(isAutoStartup = false)) {
                 is DesktopUpdateOutcome.UpdateAvailable -> {
                     checkingUpdate = false
-                    val badge = if (res.isPrerelease) "[${DesktopStrings.betaBadge}] " else ""
-                    updateStatus = "$badge${res.currentVersion} → ${res.latestVersion} (${res.tagName})"
+                    updateStatus = "${res.currentVersion} → ${res.latestVersion} (${res.tagName})"
                     onUpdateAvailable(res)
                 }
                 is DesktopUpdateOutcome.UpToDate -> {
@@ -1636,33 +1635,6 @@ fun DesktopSettingsCenter(
                             }
                             HorizontalDivider(color = tokens.border)
                             Text(DesktopStrings.sysUpdateTitle, style = MaterialTheme.typography.titleSmall, color = tokens.textPrimary)
-                            // #630 更新通道（正式版／測試版）；切換後立即重查一次
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(DesktopStrings.updateChannelLabel, style = MaterialTheme.typography.labelSmall, color = tokens.textSecondary)
-                                SpringOutlinedButton(
-                                    onClick = {
-                                        if (settings.betaUpdateChannel) {
-                                            DesktopSettingsStore.update { it.copy(betaUpdateChannel = false) }
-                                            triggerManualUpdateCheck()
-                                        }
-                                    },
-                                    animationsEnabled = settings.animationsEnabled
-                                ) { Text(DesktopStrings.updateChannelStable) }
-                                SpringOutlinedButton(
-                                    onClick = {
-                                        if (!settings.betaUpdateChannel) {
-                                            DesktopSettingsStore.update { it.copy(betaUpdateChannel = true) }
-                                            triggerManualUpdateCheck()
-                                        }
-                                    },
-                                    animationsEnabled = settings.animationsEnabled
-                                ) { Text(DesktopStrings.updateChannelBeta) }
-                                Text(
-                                    if (settings.betaUpdateChannel) DesktopStrings.updateChannelBetaActive else DesktopStrings.updateChannelStableActive,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = tokens.textMuted
-                                )
-                            }
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 SpringButton(
                                     enabled = !checkingUpdate,

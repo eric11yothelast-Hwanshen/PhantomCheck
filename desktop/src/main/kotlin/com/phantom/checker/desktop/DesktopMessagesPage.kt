@@ -1219,13 +1219,13 @@ internal fun DesktopMessagesPage(
             }
             DesktopWindowClass.EXPANDED -> {
                 Row(modifier = Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    renderConversationList(Modifier.width(320.dp).fillMaxHeight())
+                    renderConversationList(Modifier.width(370.dp).fillMaxHeight())
                     renderDetailPane(Modifier.weight(1f).fillMaxHeight())
                 }
             }
             DesktopWindowClass.LARGE -> {
                 Row(modifier = Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    renderConversationList(Modifier.width(320.dp).fillMaxHeight())
+                    renderConversationList(Modifier.width(370.dp).fillMaxHeight())
                     renderDetailPane(Modifier.weight(1f).fillMaxHeight())
                     if (showInfoPane) {
                         renderInfoPane(Modifier.width(300.dp).fillMaxHeight())

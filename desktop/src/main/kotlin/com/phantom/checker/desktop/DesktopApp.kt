@@ -1079,13 +1079,11 @@ fun DesktopApp(
 
                 androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val windowClass = remember(maxWidth) { DesktopWindowClass.fromWidth(maxWidth) }
-                    // #643 三欄式佈局：寬視窗固定 64px 極窄導航軌（圖示 + tooltip），中欄固定 320px
-                    val isWideThreeColumn = windowClass == DesktopWindowClass.EXPANDED ||
-                        windowClass == DesktopWindowClass.LARGE
-                    val effectiveSidebarCollapsed = (
-                        if (windowClass == DesktopWindowClass.COMPACT) !compactSidebarExpanded
-                        else settings.sidebarCollapsed
-                        ) || isWideThreeColumn
+                    val effectiveSidebarCollapsed = if (windowClass == DesktopWindowClass.COMPACT) {
+                        !compactSidebarExpanded
+                    } else {
+                        settings.sidebarCollapsed
+                    }
                     val totalUnread = remember(stats.unread, conversations) {
                         maxOf(stats.unread, conversations.sumOf { it.unreadCount })
                     }
@@ -1095,11 +1093,7 @@ fun DesktopApp(
                     var sidebarWidthLocal by remember(settings.sidebarWidthDp) {
                         mutableFloatStateOf(settings.sidebarWidthDp.coerceIn(120, 320).toFloat())
                     }
-                    val sidebarW = when {
-                        isWideThreeColumn -> 64.dp
-                        effectiveSidebarCollapsed -> 76.dp
-                        else -> sidebarWidthLocal.coerceIn(120f, 320f).dp
-                    }
+                    val sidebarW = if (effectiveSidebarCollapsed) 76.dp else sidebarWidthLocal.coerceIn(120f, 320f).dp
                     val sidebarDragState = rememberDraggableState { delta ->
                         sidebarWidthLocal = (sidebarWidthLocal + delta).coerceIn(120f, 320f)
                     }

@@ -332,47 +332,28 @@ data class RangeRiskStatsRow(
     val unanalyzed: Int
 )
 
-/**
- * #632 一致性修復：統計卡（statsOverview）與各分類 paged 查詢共用同一個「只算外來訊息」條件。
- * 抽成編譯期常數，避免日後再次漂移（原本 unreadPaged 缺 isOwn，導致「清單空但統計 13」）。
- */
-internal object MessageSql {
-    const val INCOMING_ONLY = "isOwn = 0"
-}
-
 @Dao
 interface MessageDao {
-    /**
-     * 全量分頁（不可加 isOwn 條件）：DesktopLinkClient 歷史同步與 AI 近期寄件者需要含自己送出的訊息。
-     */
     @Query("SELECT * FROM messages ORDER BY timestamp DESC LIMIT :limit OFFSET :offset")
     suspend fun paged(limit: Int, offset: Int): List<MessageEntity>
 
-    @Query("SELECT * FROM messages WHERE " + MessageSql.INCOMING_ONLY + " AND isRead = 0 ORDER BY timestamp DESC LIMIT :limit OFFSET :offset")
+    @Query("SELECT * FROM messages WHERE isRead = 0 ORDER BY timestamp DESC LIMIT :limit OFFSET :offset")
     suspend fun unreadPaged(limit: Int, offset: Int): List<MessageEntity>
 
-    @Query("SELECT * FROM messages WHERE " + MessageSql.INCOMING_ONLY + " AND isStarred = 1 ORDER BY timestamp DESC LIMIT :limit OFFSET :offset")
+    @Query("SELECT * FROM messages WHERE isStarred = 1 ORDER BY timestamp DESC LIMIT :limit OFFSET :offset")
     suspend fun starredPaged(limit: Int, offset: Int): List<MessageEntity>
 
     @Query("SELECT * FROM messages WHERE isOwn = 0 AND riskLabel = 'scam' ORDER BY timestamp DESC LIMIT :limit OFFSET :offset")
     suspend fun scamsPaged(limit: Int, offset: Int): List<MessageEntity>
 
-    @Query("SELECT * FROM messages WHERE " + MessageSql.INCOMING_ONLY + " AND isFiltered = 1 ORDER BY timestamp DESC LIMIT :limit OFFSET :offset")
+    @Query("SELECT * FROM messages WHERE isFiltered = 1 ORDER BY timestamp DESC LIMIT :limit OFFSET :offset")
     suspend fun filteredPaged(limit: Int, offset: Int): List<MessageEntity>
 
-    @Query("SELECT * FROM messages WHERE " + MessageSql.INCOMING_ONLY + " AND id IN (SELECT relatedMessageId FROM notes WHERE relatedMessageId IS NOT NULL) ORDER BY timestamp DESC LIMIT :limit OFFSET :offset")
+    @Query("SELECT * FROM messages WHERE id IN (SELECT relatedMessageId FROM notes WHERE relatedMessageId IS NOT NULL) ORDER BY timestamp DESC LIMIT :limit OFFSET :offset")
     suspend fun notedPaged(limit: Int, offset: Int): List<MessageEntity>
 
-    @Query("SELECT * FROM messages WHERE " + MessageSql.INCOMING_ONLY + " AND id IN (SELECT relatedMessageId FROM todos WHERE relatedMessageId IS NOT NULL) ORDER BY timestamp DESC LIMIT :limit OFFSET :offset")
+    @Query("SELECT * FROM messages WHERE id IN (SELECT relatedMessageId FROM todos WHERE relatedMessageId IS NOT NULL) ORDER BY timestamp DESC LIMIT :limit OFFSET :offset")
     suspend fun todoedPaged(limit: Int, offset: Int): List<MessageEntity>
-
-    /** #632 矛盾診斷（僅 BuildConfig.DEBUG 呼叫）：未讀原始筆數（含自己送出） */
-    @Query("SELECT COUNT(*) FROM messages WHERE isRead = 0")
-    suspend fun unreadCountRaw(): Int
-
-    /** #632 矛盾診斷：未讀且為外來訊息（與 statsOverview／unreadPaged 同條件） */
-    @Query("SELECT COUNT(*) FROM messages WHERE isRead = 0 AND " + MessageSql.INCOMING_ONLY)
-    suspend fun unreadCountIncoming(): Int
 
     @Query("SELECT DISTINCT relatedMessageId FROM notes WHERE relatedMessageId IS NOT NULL")
     suspend fun notedMessageIds(): List<Long>
@@ -413,13 +394,6 @@ interface MessageDao {
             "ORDER BY isRead ASC, timestamp DESC LIMIT 1"
     )
     suspend fun latestUnreadOrRecentScam(): MessageEntity?
-
-    /**
-     * #631 App 群組選單「引用最新一則」：取該 App（含所有會話）最新一則非自己發出的訊息。
-     * isOwn=1 一律排除，與引用鐵律一致。
-     */
-    @Query("SELECT * FROM messages WHERE packageName = :packageName AND isOwn = 0 ORDER BY timestamp DESC LIMIT 1")
-    suspend fun latestIncomingByApp(packageName: String): MessageEntity?
 
     /** R1 (#545) / R6: 依游標遞增撈取新訊息（WHERE id > :cursor ORDER BY id ASC LIMIT 50，供 DesktopLinkClient） */
     @Query("SELECT * FROM messages WHERE id > :cursor ORDER BY id ASC LIMIT :limit")
@@ -1760,40 +1734,24 @@ data class TaskTemplateEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
     val isEnabled: Boolean = true,
-    val triggerType: String = TRIGGER_DAILY, // "once" | "daily" | "weekly" | "monthly" | "interval"
+    val triggerType: String = TRIGGER_DAILY, // "daily" | "weekly" | "interval"
     val triggerTime: String = "09:00", // HH:mm
     val intervalMinutes: Int = 60,
-    /** #633 一次性排程的絕對時間（epoch ms）；非 once 時為 0 */
-    val fireAtMillis: Long = 0L,
-    /** #633 單一排程聯網開關（預設開啟；關閉時只走純本機聚合路徑並標示「離線生成」） */
-    val networkEnabled: Boolean = true,
-    /** #633 AI 生成提示詞任務的自訂提示詞（queryKey = ai_prompt 時使用） */
-    val customPrompt: String = "",
-    /** #641 每週排程錨定星期（1=週一..7=週日；0=未指定，沿用建立日推算） */
-    val anchorWeekday: Int = 0,
-    /** #641 每月排程錨定日（1..31，短月自動夾到月底；0=未指定） */
-    val anchorMonthDay: Int = 0,
-    val queryKey: String = QUERY_MESSAGES_DIGEST, // messages_digest | notes_digest | todos_digest | antifraud_digest | ai_prompt
+    val queryKey: String = QUERY_MESSAGES_DIGEST, // messages_digest | notes_digest | todos_digest | antifraud_digest
     val polishEnabled: Boolean = true,
     val deliverTo: String = DELIVER_PROACTIVE_AND_NOTIF, // proactive_chat | proactive_and_notif
     val createdAt: Long = System.currentTimeMillis(),
     val lastRunAt: Long = 0L
 ) {
     companion object {
-        const val TRIGGER_ONCE = "once"
         const val TRIGGER_DAILY = "daily"
         const val TRIGGER_WEEKLY = "weekly"
-        const val TRIGGER_MONTHLY = "monthly"
         const val TRIGGER_INTERVAL = "interval"
-
-        /** #633 對標 Gemini Scheduled Actions：同時最多 10 個啟用中排程 */
-        const val MAX_ACTIVE_TASKS = 10
 
         const val QUERY_MESSAGES_DIGEST = "messages_digest"
         const val QUERY_NOTES_DIGEST = "notes_digest"
         const val QUERY_TODOS_DIGEST = "todos_digest"
         const val QUERY_ANTIFRAUD_DIGEST = "antifraud_digest"
-        const val QUERY_AI_PROMPT = "ai_prompt"
 
         const val DELIVER_PROACTIVE_CHAT = "proactive_chat"
         const val DELIVER_PROACTIVE_AND_NOTIF = "proactive_and_notif"
@@ -1802,8 +1760,7 @@ data class TaskTemplateEntity(
             QUERY_MESSAGES_DIGEST,
             QUERY_NOTES_DIGEST,
             QUERY_TODOS_DIGEST,
-            QUERY_ANTIFRAUD_DIGEST,
-            QUERY_AI_PROMPT
+            QUERY_ANTIFRAUD_DIGEST
         )
     }
 }
@@ -1818,13 +1775,6 @@ interface TaskTemplateDao {
 
     @Query("SELECT * FROM task_template WHERE isEnabled = 1 ORDER BY id ASC")
     suspend fun enabled(): List<TaskTemplateEntity>
-
-    /** #633 上限 10 個啟用中排程檢查 */
-    @Query("SELECT COUNT(*) FROM task_template WHERE isEnabled = 1")
-    suspend fun enabledCount(): Int
-
-    @Query("UPDATE task_template SET isEnabled = :enabled WHERE id = :id")
-    suspend fun setEnabled(id: Long, enabled: Boolean)
 
     @Query("SELECT * FROM task_template WHERE id = :id LIMIT 1")
     suspend fun byId(id: Long): TaskTemplateEntity?
@@ -1842,47 +1792,8 @@ interface TaskTemplateDao {
     suspend fun deleteById(id: Long)
 }
 
-/**
- * #634 排程發送佇列（持久化）：寫好草稿指定時間自動送出。
- * 程序被殺或重開機不丟失（BOOT_COMPLETED 重排）；proxySessionKey 非空時代表這是
- * ReplyProxyManager 的排程回覆，發送前必須確認 session 仍在 LRU 中，否則通知失效而不誤發。
- */
-@Entity(
-    tableName = "scheduled_sends",
-    indices = [Index(value = ["sendAt"])]
-)
-data class ScheduledSendEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val phone: String,
-    val body: String,
-    val subId: Int = -1,
-    val packageName: String = "",
-    val appLabel: String = "",
-    val conversationKey: String = "",
-    val proxySessionKey: String = "",
-    val sendAt: Long,
-    val createdAt: Long = System.currentTimeMillis()
-)
-
-@Dao
-interface ScheduledSendDao {
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insert(entity: ScheduledSendEntity): Long
-
-    @Query("SELECT * FROM scheduled_sends ORDER BY sendAt ASC")
-    suspend fun all(): List<ScheduledSendEntity>
-
-    @Query("SELECT * FROM scheduled_sends WHERE id = :id LIMIT 1")
-    suspend fun byId(id: Long): ScheduledSendEntity?
-
-    @Query("DELETE FROM scheduled_sends WHERE id = :id")
-    suspend fun deleteById(id: Long)
-
-    @Query("DELETE FROM scheduled_sends WHERE sendAt < :before")
-    suspend fun purgeBefore(before: Long)
-}
-
-@Entity(tableName = "diary_days")data class DiaryDayEntity(
+@Entity(tableName = "diary_days")
+data class DiaryDayEntity(
     @PrimaryKey val dayKey: String, // yyyy-MM-dd
     val timelineJson: String,
     val generatedAt: Long,
@@ -2264,7 +2175,6 @@ interface GroupReportDao {
         MemoryEntity::class,
         ContactAliasEntity::class,
         TaskTemplateEntity::class,
-        ScheduledSendEntity::class,
         DiaryDayEntity::class,
         GoalEntity::class,
         GoalProgressEntity::class,
@@ -2272,7 +2182,7 @@ interface GroupReportDao {
         GroupReportTargetEntity::class,
         GroupReportEntity::class
     ],
-    version = 28,
+    version = 25,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -2289,7 +2199,6 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun pendingAiAnalysisDao(): PendingAiAnalysisDao
     abstract fun noteDao(): NoteDao
     abstract fun taskTemplateDao(): TaskTemplateDao
-    abstract fun scheduledSendDao(): ScheduledSendDao
     abstract fun memoRuleDao(): MemoRuleDao
     abstract fun ownReplyEchoDao(): OwnReplyEchoDao
     abstract fun senderAvatarDao(): SenderAvatarDao
@@ -2830,49 +2739,6 @@ abstract class AppDatabase : RoomDatabase() {
         val MIGRATION_24_25 = object : Migration(24, 25) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `chat_messages` ADD COLUMN `referencedMessageIds` TEXT NOT NULL DEFAULT ''")
-            }
-        }
-
-        /**
-         * #633 AI 排程任務非破壞性遷移 25→26：
-         * task_template 新增 fireAtMillis（一次性絕對時間）與 networkEnabled（單一排程聯網開關）。
-         * 既有 daily/weekly/interval 排程沿用原欄位，資料零損失。
-         */
-        val MIGRATION_25_26 = object : Migration(25, 26) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE `task_template` ADD COLUMN `fireAtMillis` INTEGER NOT NULL DEFAULT 0")
-                db.execSQL("ALTER TABLE `task_template` ADD COLUMN `networkEnabled` INTEGER NOT NULL DEFAULT 1")
-                db.execSQL("ALTER TABLE `task_template` ADD COLUMN `customPrompt` TEXT NOT NULL DEFAULT ''")
-            }
-        }
-
-        /** #641 排程錨定日 27→28：每週錨定星期、每月錨定日（非破壞性，既有排程沿用 0 = 原行為） */
-        val MIGRATION_27_28 = object : Migration(27, 28) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE `task_template` ADD COLUMN `anchorWeekday` INTEGER NOT NULL DEFAULT 0")
-                db.execSQL("ALTER TABLE `task_template` ADD COLUMN `anchorMonthDay` INTEGER NOT NULL DEFAULT 0")
-            }
-        }
-        /** #634 排程發送佇列 26→27：新增 scheduled_sends 表（純新增，不動既有資料） */
-        val MIGRATION_26_27 = object : Migration(26, 27) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL(
-                    """
-                    CREATE TABLE IF NOT EXISTS `scheduled_sends` (
-                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                        `phone` TEXT NOT NULL,
-                        `body` TEXT NOT NULL,
-                        `subId` INTEGER NOT NULL,
-                        `packageName` TEXT NOT NULL,
-                        `appLabel` TEXT NOT NULL,
-                        `conversationKey` TEXT NOT NULL,
-                        `proxySessionKey` TEXT NOT NULL,
-                        `sendAt` INTEGER NOT NULL,
-                        `createdAt` INTEGER NOT NULL
-                    )
-                    """.trimIndent()
-                )
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_scheduled_sends_sendAt` ON `scheduled_sends` (`sendAt`)")
             }
         }
     }

@@ -304,8 +304,6 @@
         </receiver>
 
         <receiver android:name=".service.ReminderReceiver" android:exported="false" />
-        <receiver android:name=".service.TaskTemplateAlarmReceiver" android:exported="false" />
-        <receiver android:name=".service.ScheduledSendReceiver" android:exported="false" />
         <receiver android:name=".service.ReplyProxyReceiver" android:exported="false" />
         <receiver android:name=".service.WatchTopicMuteReceiver" android:exported="false" />
         <receiver android:name=".service.BriefingAlarmReceiver" android:exported="false">

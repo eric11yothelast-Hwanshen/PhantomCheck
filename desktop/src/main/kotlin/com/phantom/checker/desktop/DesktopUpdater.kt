@@ -30,9 +30,7 @@ data class DesktopReleaseEntry(
     val desktopAssetVersion: String?,
     val installerUrl: String?,
     val installerFileName: String?,
-    val installerSha256Url: String? = null,
-    /** #630 GitHub pre-release（測試通道） */
-    val isPrerelease: Boolean = false
+    val installerSha256Url: String? = null
 )
 
 sealed interface DesktopUpdateOutcome {
@@ -45,9 +43,7 @@ sealed interface DesktopUpdateOutcome {
         val releaseNotes: String,
         val installerUrl: String?,
         val installerFileName: String?,
-        val installerSha256Url: String? = null,
-        /** #630 是否為測試版（pre-release） */
-        val isPrerelease: Boolean = false
+        val installerSha256Url: String? = null
     ) : DesktopUpdateOutcome
 
     data class UpToDate(
@@ -91,11 +87,7 @@ object DesktopUpdater {
             fetchReleasesInternal(isAutoStartup = isAutoStartup).fold(
                 onSuccess = { releases ->
                     val currentVer = DesktopSettingsStore.CURRENT_DESKTOP_VERSION
-                    // #630 通道過濾：正式通道一律排除 prerelease；測試通道取含 prerelease 的最新
-                    val betaChannel = DesktopSettingsStore.state.value.betaUpdateChannel
-                    val candidate = releases.firstOrNull {
-                        !it.desktopAssetVersion.isNullOrBlank() && (betaChannel || !it.isPrerelease)
-                    }
+                    val candidate = releases.firstOrNull { !it.desktopAssetVersion.isNullOrBlank() }
                     if (candidate == null || candidate.desktopAssetVersion.isNullOrBlank()) {
                         val latestTag = releases.firstOrNull()?.tagName.orEmpty()
                         DesktopDiagnostics.info("Updater", "No desktop installer asset found in recent releases (latestTag=$latestTag)")
@@ -113,8 +105,7 @@ object DesktopUpdater {
                             releaseNotes = candidate.body,
                             installerUrl = candidate.installerUrl,
                             installerFileName = candidate.installerFileName,
-                            installerSha256Url = candidate.installerSha256Url,
-                            isPrerelease = candidate.isPrerelease
+                            installerSha256Url = candidate.installerSha256Url
                         )
                     } else {
                         DesktopDiagnostics.info("Updater", "Desktop is up to date ($currentVer >= $remoteVer)")
@@ -163,7 +154,6 @@ object DesktopUpdater {
                 val obj = elem.takeIf { it.isJsonObject }?.asJsonObject ?: continue
                 val draft = obj.get("draft")?.takeIf { it.isJsonPrimitive }?.asBoolean ?: false
                 if (draft) continue
-                val prerelease = obj.get("prerelease")?.takeIf { it.isJsonPrimitive }?.asBoolean ?: false
                 val tag = obj.get("tag_name")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty().trim()
                 val htmlUrl = obj.get("html_url")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty().trim()
                 val publishedRaw = obj.get("published_at")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty().trim()
@@ -204,8 +194,7 @@ object DesktopUpdater {
                         desktopAssetVersion = bestVer,
                         installerUrl = bestUrl,
                         installerFileName = bestName,
-                        installerSha256Url = shaUrl,
-                        isPrerelease = prerelease
+                        installerSha256Url = shaUrl
                     )
                 )
             }

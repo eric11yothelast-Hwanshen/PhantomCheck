@@ -6256,48 +6256,6 @@ private fun AboutSettingsCard(
                 PhantomSettingsBus.notifyChanged()
             }
         )
-        // #630 更新通道：正式版（預設）／測試版；切換後立即重查一次
-        var updateChannelBeta by remember { mutableStateOf(PhantomPrefs.isBetaUpdateChannel(appCtx)) }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = stringResource(R.string.update_channel_title),
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.Medium
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            FilterChip(
-                selected = !updateChannelBeta,
-                onClick = {
-                    if (updateChannelBeta) {
-                        updateChannelBeta = false
-                        PhantomPrefs.setUpdateChannel(appCtx, PhantomPrefs.UPDATE_CHANNEL_STABLE)
-                        PhantomSettingsBus.notifyChanged()
-                        scope.launch { updateResult = AppUpdateHelper.checkLatestRelease(ctx) }
-                    }
-                },
-                label = { Text(stringResource(R.string.update_channel_stable), style = MaterialTheme.typography.labelSmall) }
-            )
-            FilterChip(
-                selected = updateChannelBeta,
-                onClick = {
-                    if (!updateChannelBeta) {
-                        updateChannelBeta = true
-                        PhantomPrefs.setUpdateChannel(appCtx, PhantomPrefs.UPDATE_CHANNEL_BETA)
-                        PhantomSettingsBus.notifyChanged()
-                        scope.launch { updateResult = AppUpdateHelper.checkLatestRelease(ctx) }
-                    }
-                },
-                label = { Text(stringResource(R.string.update_channel_beta), style = MaterialTheme.typography.labelSmall) }
-            )
-        }
-        Text(
-            text = stringResource(R.string.update_channel_desc),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
         var updateSnoozeMin by remember { mutableStateOf(PhantomPrefs.getUpdateSnoozeMinutes(appCtx)) }
         var chatTimestampOn by remember { mutableStateOf(PhantomPrefs.isChatTimestampEnabled(appCtx)) }
         LaunchedEffect(updateBusVer) {
@@ -6306,26 +6264,6 @@ private fun AboutSettingsCard(
                 chatTimestampOn = PhantomPrefs.isChatTimestampEnabled(appCtx)
             }
         }
-        // #643 次要微調參數收進二級摺疊抽屜（預設收合，鍵值與行為不變）
-        var advancedDrawerOpen by remember { mutableStateOf(false) }
-        Spacer(Modifier.height(6.dp))
-        TextButton(
-            onClick = { advancedDrawerOpen = !advancedDrawerOpen },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(
-                text = stringResource(
-                    if (advancedDrawerOpen) R.string.settings_advanced_collapse else R.string.settings_advanced_expand
-                ),
-                style = MaterialTheme.typography.labelMedium
-            )
-        }
-        androidx.compose.animation.AnimatedVisibility(
-            visible = advancedDrawerOpen,
-            enter = com.phantom.checker.ui.components.PhantomMotion.ExpandEnter,
-            exit = com.phantom.checker.ui.components.PhantomMotion.ExpandExit
-        ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Spacer(Modifier.height(6.dp))
         Text(
             text = stringResource(R.string.settings_s_6f24ce),
@@ -6348,6 +6286,7 @@ private fun AboutSettingsCard(
                 )
             }
         }
+        Spacer(Modifier.height(6.dp))
         SettingSwitchRow(
             title = stringResource(R.string.settings_s_6c69bc),
             subtitle = stringResource(R.string.settings_s_2a74bc),
@@ -6358,8 +6297,6 @@ private fun AboutSettingsCard(
                 PhantomSettingsBus.notifyChanged()
             }
         )
-        }
-        }
         Spacer(Modifier.height(8.dp))
         OutlinedButton(
             onClick = {
@@ -6409,14 +6346,6 @@ private fun AboutSettingsCard(
             }
             is UpdateCheckResult.UpdateAvailable -> {
                 Spacer(Modifier.height(6.dp))
-                if (res.isPrerelease) {
-                    Text(
-                        text = stringResource(R.string.update_beta_badge, res.latestVersion),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.warning
-                    )
-                }
                 Text(
                     text = stringResource(R.string.settings_s_f59e55, res.latestVersion, res.publishedDate),
                     style = MaterialTheme.typography.bodySmall,

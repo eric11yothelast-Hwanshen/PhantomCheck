@@ -1,4 +1,4 @@
-﻿package com.phantom.checker.desktop
+package com.phantom.checker.desktop
 
 import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
@@ -132,8 +132,6 @@ data class DesktopSettings(
     val rulesCollapseAllowlist: Boolean = false,
     val rulesCollapseTags: Boolean = false,
     val rulesCollapseMuted: Boolean = false,
-    // #630 更新通道：false = 正式版（預設，排除 prerelease）；true = 測試版（含 prerelease）
-    val betaUpdateChannel: Boolean = false,
     // #504 Light/Dark theme mode toggle
     val lightTheme: Boolean = false,
     // #513 Toast customization, frequency control & one-click DND (all additive, preserving existing keys)
@@ -206,7 +204,7 @@ data class DesktopUpdateCheckResult(
 
 object DesktopSettingsStore {
 
-    const val CURRENT_DESKTOP_VERSION = "0.12.0"
+    const val CURRENT_DESKTOP_VERSION = "0.11.1"
     private const val WIN_RUN_REG_KEY = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run"
     private const val WIN_RUN_VALUE_NAME = "PhantomCheckDesktop"
     private val validStartupTabs = setOf("MESSAGES", "STATS", "TODOS", "CHAT", "RULES", "SETTINGS", "HOME", "REPORTS", "TOOLS")
@@ -249,7 +247,6 @@ object DesktopSettingsStore {
             messageCardCornerDp = p.getProperty("messageCardCornerDp", "16").toIntOrNull()?.takeIf { it in listOf(12, 16, 20, 24) } ?: 16,
             glassBlurLevel = GlassBlurLevel.entries.firstOrNull { it.key == p.getProperty("glassBlurLevel", "medium") } ?: GlassBlurLevel.MEDIUM,
             chatFontSize = ChatFontSize.entries.firstOrNull { it.key == p.getProperty("chatFontSize", "standard") } ?: ChatFontSize.STANDARD,
-            betaUpdateChannel = p.getProperty("betaUpdateChannel", "false").toBoolean(),
             notificationSoundEnabled = p.getProperty("notificationSoundEnabled", "true").toBoolean(),
             autoConnectOnStartup = p.getProperty("autoConnectOnStartup", "true").toBoolean(),
             defaultStartupTab = p.getProperty("defaultStartupTab", "MESSAGES").takeIf { it in validStartupTabs } ?: "MESSAGES",
@@ -414,7 +411,6 @@ object DesktopSettingsStore {
             if (!file.parentFile.exists()) file.parentFile.mkdirs()
             val p = Properties()
             p.setProperty("language", s.language)
-            p.setProperty("betaUpdateChannel", s.betaUpdateChannel.toString())
             p.setProperty("autoStart", s.autoStart.toString())
             p.setProperty("closeBehavior", s.closeBehavior.name)
             p.setProperty("nativeNotifications", s.nativeNotifications.toString())

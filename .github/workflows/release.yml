@@ -91,10 +91,6 @@ jobs:
             app/build/outputs/apk/release/app-release.apk.sha256
           body_path: changelog_section.md
           generate_release_notes: true
-          # #630 更新通道：新版本一律先以 GitHub pre-release 發佈；
-          # 升格正式版＝編輯該 Release 取消 pre-release 勾選（不重打 tag、不重打包）。
-          # v6.0.0 為特例，由發佈輪以 gh release edit 立即升格。
-          prerelease: true
 
       - name: Clean up keystore
         if: always()
@@ -155,8 +151,6 @@ jobs:
       - name: Attach Desktop Installer (setup.exe) to GitHub Release
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
-          # #630 同 APK job：一律 pre-release（升格方式見上方註解）
-          prerelease: true
           files: |
             desktop/build/compose/binaries/main/inno/*-setup.exe
             desktop/build/compose/binaries/main/inno/*-setup.exe.sha256
