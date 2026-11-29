@@ -248,21 +248,21 @@ internal fun NoteCardItem(
         overlapOpaqueBoost = overlapOpaque
     ) {
         if (overlapOpaque) {
-            // #604 堆疊卡版面：頂列（時間＋操作鈕）／中段（收合時留白，展開時顯示完整內文）／
-            // 底部帶（預覽末行＋標籤列，貼齊卡片下緣）。底部帶固定貼底，堆疊露出帶只會出現完整行。
+            // #628 堆疊卡版面：8dp 上下留白，頂列（時間＋操作鈕）貼合上方 40dp 露出帶、
+            // 預覽緊接頂列（移除中段 Spacer(weight(1f)) 大空白）、標籤列穩固在底部 40dp 露出帶。
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .fillMaxHeight()
-                    .padding(horizontal = 12.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.Top
             ) {
                 if (accentColor != null) {
                     Box(
                         modifier = Modifier
-                            .padding(top = 10.dp)
+                            .padding(top = 2.dp)
                             .width(4.dp)
-                            .height(32.dp)
+                            .height(28.dp)
                             .clip(RoundedCornerShape(2.dp))
                             .background(accentColor)
                     )
@@ -274,11 +274,9 @@ internal fun NoteCardItem(
                         .fillMaxHeight(),
                     verticalArrangement = Arrangement.Top
                 ) {
-                    // 第一段：標題列（時間＋精簡操作鈕）
+                    // 第一段：標題列（時間＋精簡操作鈕，位於卡片 8..40dp，完整落於上方 40dp 露出帶）
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 4.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -329,7 +327,8 @@ internal fun NoteCardItem(
                             }
                         }
                     }
-                    // 第二段：中段區域（收合時僅留白；展開時完整內文可捲動，含「---」分隔全文）
+                    Spacer(Modifier.height(4.dp))
+                    // 第二段：內文區域（收合時緊接頂列顯示預覽；展開時完整內文可捲動）
                     if (expanded) {
                         Text(
                             text = note.content,
@@ -338,27 +337,25 @@ internal fun NoteCardItem(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f)
-                                .padding(top = 6.dp)
+                                .padding(top = 2.dp)
                                 .verticalScroll(rememberScrollState())
                         )
                     } else {
-                        Spacer(Modifier.weight(1f))
-                        // 預覽末行與下方標籤列共同組成堆疊露出帶；預覽向上生長、貼底對齊
                         Text(
                             text = note.content,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = contentMaxLines,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
                         )
                     }
-                    Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(6.dp))
                     // 第三段（底部露出帶）：置頂／自動／來源 App 標籤列
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 2.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -1214,10 +1211,11 @@ internal fun NotesTab(
                             }
                         }
                         PhantomPrefs.NoteCardLayoutMode.CENTER -> {
-                            // #604 中央堆疊：卡高 132dp（fontScale ≥1.3 時 152dp）、40dp 露出帶、
-                            // 焦點卡 3 行預覽＋點擊平滑展開全文。CenterFocusCardStack 本體與物理參數零改動。
+                            // #628 中央堆疊：卡高由 132/152dp 等比收斂為 112dp（fontScale ≥1.3 時 128dp），
+                            // 搭配 8dp 上下留白與 2 行緊接頂列預覽，消除中段大片空白；40dp 上下露出帶只顯示完整行。
+                            // CenterFocusCardStack 本體與物理參數零改動。
                             val fontScale = LocalDensity.current.fontScale
-                            val collapsedCardHeight = if (fontScale >= 1.3f) 152.dp else 132.dp
+                            val collapsedCardHeight = if (fontScale >= 1.3f) 128.dp else 112.dp
                             var expandedNoteId by remember { mutableStateOf<Long?>(null) }
                             // #617 overlay 一律由最新 notes 清單解析，避免刪除／編輯後顯示過期快照
                             val expandedNote = notes.firstOrNull { it.id == expandedNoteId }
@@ -1251,7 +1249,7 @@ internal fun NotesTab(
                                     NoteCardItem(
                                         note = note,
                                         glassState = glassState,
-                                        contentMaxLines = 3,
+                                        contentMaxLines = 2,
                                         overlapOpaque = true,
                                         onToggleExpand = { toggleExpanded(note) },
                                         onOpenMessageDetail = onOpenMessageDetail,
