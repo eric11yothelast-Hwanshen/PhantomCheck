@@ -145,6 +145,8 @@
     <string name="notes_s_4e2eaf">Expand to-dos</string>
     <string name="notes_s_7ca4b5">Collapse to-dos</string>
     <string name="notes_system_schedules">System schedules (%1$d)</string>
+    <string name="notes_system_schedules_expand">Expand system schedules</string>
+    <string name="notes_system_schedules_collapse">Collapse system schedules</string>
     <string name="todo_editor_system_schedule_hint">Daily/weekly repeating to-dos without high priority are grouped under System schedules.</string>
     <string name="notes_s_648477">No to-dos yet (tap + at top right or ask the AI assistant)</string>
     <string name="notes_s_df6772">No to-dos match this filter</string>

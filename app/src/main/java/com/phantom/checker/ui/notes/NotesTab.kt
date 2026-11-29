@@ -1053,9 +1053,9 @@ internal fun NotesTab(
                                         PhantomChevron(
                                             expanded = showSystemSchedules,
                                             contentDescription = if (showSystemSchedules) {
-                                                stringResource(R.string.notes_s_7ca4b5)
+                                                stringResource(R.string.notes_system_schedules_collapse)
                                             } else {
-                                                stringResource(R.string.notes_s_4e2eaf)
+                                                stringResource(R.string.notes_system_schedules_expand)
                                             },
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -1219,14 +1219,17 @@ internal fun NotesTab(
                             val fontScale = LocalDensity.current.fontScale
                             val collapsedCardHeight = if (fontScale >= 1.3f) 152.dp else 132.dp
                             var expandedNoteId by remember { mutableStateOf<Long?>(null) }
-                            var expandedSnapshot by remember { mutableStateOf<NoteEntity?>(null) }
-                            val toggleExpanded: (NoteEntity) -> Unit = { target ->
-                                if (expandedNoteId == target.id) {
+                            // #617 overlay 一律由最新 notes 清單解析，避免刪除／編輯後顯示過期快照
+                            val expandedNote = notes.firstOrNull { it.id == expandedNoteId }
+                            LaunchedEffect(expandedNoteId, notes) {
+                                val id = expandedNoteId
+                                if (id != null && notes.none { it.id == id }) {
+                                    // 記事已被刪除或清單重算消失 → 自動收合，不殘留幽靈卡
                                     expandedNoteId = null
-                                } else {
-                                    expandedNoteId = target.id
-                                    expandedSnapshot = target
                                 }
+                            }
+                            val toggleExpanded: (NoteEntity) -> Unit = { target ->
+                                expandedNoteId = if (expandedNoteId == target.id) null else target.id
                             }
                             BackHandler(enabled = expandedNoteId != null) { expandedNoteId = null }
                             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -1269,7 +1272,7 @@ internal fun NotesTab(
                                             ) { expandedNoteId = null }
                                     )
                                 }
-                                val shownNote = expandedSnapshot
+                                val shownNote = expandedNote
                                 val overlayVisible = expandedNoteId != null && shownNote != null
                                 // #604 展開／收合以高度動畫呈現（等效 animateContentSize），內容超出時裁切
                                 val overlayHeight by animateDpAsState(
@@ -1302,7 +1305,11 @@ internal fun NotesTab(
                                                 expanded = true,
                                                 onToggleExpand = { expandedNoteId = null },
                                                 onOpenMessageDetail = onOpenMessageDetail,
-                                                onEdit = onEditNote,
+                                                onEdit = { target ->
+                                                    // #617 進入編輯器即收合 overlay；儲存後堆疊由最新 notes 重繪
+                                                    expandedNoteId = null
+                                                    onEditNote(target)
+                                                },
                                                 onDelete = onDeleteNote,
                                                 onTogglePin = onTogglePinNote,
                                                 onAutoNoteLongPress = onAutoNoteLongPress
