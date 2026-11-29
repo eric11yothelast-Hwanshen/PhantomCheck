@@ -392,6 +392,27 @@ private suspend fun logUnreadMismatch(
     )
 }
 
+/** #635 「我的」中樞列：單一入口收納記憶／洞察／連線／詐騙中心／權限／標籤／設定 */
+@Composable
+private fun MeHubRow(label: String, icon: ImageVector, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary
+        )
+        Text(text = label, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
 private fun isNotificationListenerEnabled(context: Context): Boolean {    return NotificationManagerCompat.getEnabledListenerPackages(context)
         .contains(context.packageName)
 }
@@ -488,6 +509,8 @@ private fun PhantomCheckApp(
     var requestedMemoryFilter by remember { mutableStateOf<String?>(null) }
     val saveableStateHolder = rememberSaveableStateHolder()
     var showSearchBar by remember { mutableStateOf(false) }
+    // #635 主導覽收斂：「我的」中樞 sheet（記憶／洞察／桌面連線／詐騙中心／權限／標籤／設定）
+    var showMeHub by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var searchRiskFilter by remember { mutableStateOf(SearchRiskFilter.ALL) }
     var refreshTrigger by remember { mutableIntStateOf(0) }
@@ -1866,6 +1889,8 @@ private fun PhantomCheckApp(
                         }
                     }
                 } else if (LocalConfiguration.current.screenWidthDp < 600) {
+                    // #635 主導覽收斂為 4 個核心入口：總覽／AI 助手／記憶與待辦／我的
+                    val primaryTabs = listOf(MainTab.MESSAGES, MainTab.ASSISTANT, MainTab.NOTES)
                     val isCompactTabBar = tabBarDisplayMode == TabBarDisplayMode.COMPACT
                     AnimatedVisibility(
                         visible = tabBarDisplayMode != TabBarDisplayMode.AUTO_HIDE || tabBarVisible,
@@ -1873,23 +1898,24 @@ private fun PhantomCheckApp(
                         exit = slideOutVertically(targetOffsetY = { it }) + fadeOut()
                     ) {
                         LiquidGlassTabBar(
-                            tabCount = MainTab.entries.size,
-                            selectedTabIndex = selectedTab.ordinal,
+                            tabCount = 4,
+                            selectedTabIndex = primaryTabs.indexOf(selectedTab).takeIf { it >= 0 } ?: 3,
                             glassState = glassState,
                             compact = isCompactTabBar,
                             onSelect = { index ->
                                 haptic(HapticFeedbackType.TextHandleMove)
-                                selectedTab = MainTab.entries[index]
+                                if (index < primaryTabs.size) {
+                                    selectedTab = primaryTabs[index]
+                                } else {
+                                    showMeHub = true
+                                }
                             },
                             tabs = {
-                                MainTab.entries.forEach { tab ->
+                                primaryTabs.forEach { tab ->
                                     val icon = when (tab) {
                                         MainTab.MESSAGES -> Icons.Default.Email
                                         MainTab.ASSISTANT -> AutoAwesomeIcon
-                                        MainTab.NOTES -> Icons.Default.Edit
-                                        MainTab.MEMORY -> MemoryIcon
-                                        MainTab.INSIGHT -> Icons.Default.Person
-                                        MainTab.LINK -> LinkDevicesIcon
+                                        else -> Icons.Default.Edit
                                     }
                                     val tabLabel = stringResource(tab.titleRes)
                                     val itemModifier = Modifier
@@ -1898,24 +1924,10 @@ private fun PhantomCheckApp(
                                             val rect = coords.boundsInRoot()
                                             when (tab) {
                                                 MainTab.ASSISTANT -> targetBounds = targetBounds + (OnboardingTargets.AI_ASSISTANT_TAB to rect)
-                                                MainTab.MEMORY -> targetBounds = targetBounds + (OnboardingTargets.MEMORY_TAB to rect)
                                                 MainTab.NOTES -> targetBounds = targetBounds + (OnboardingTargets.NOTES_TAB to rect)
-                                                MainTab.INSIGHT -> targetBounds = targetBounds +
-                                                    (OnboardingTargets.PARTNER_TAB to rect) +
-                                                    (OnboardingTargets.STATS_TAB to rect)
-                                                MainTab.MESSAGES -> Unit
-                                                MainTab.LINK -> Unit
+                                                else -> Unit
                                             }
                                         }
-                                    val customIcon: (@Composable () -> Unit)? = if (tab == MainTab.INSIGHT && partnerAvatarBitmap != null) {
-                                        {
-                                            com.phantom.checker.util.AssistantAvatarCircle(
-                                                avatarBitmap = partnerAvatarBitmap,
-                                                assistantName = partnerTabLabel,
-                                                size = if (isCompactTabBar) 20.dp else 22.dp
-                                            )
-                                        }
-                                    } else null
                                     LiquidGlassTabBarItem(
                                         selected = selectedTab == tab,
                                         onClick = {
@@ -1925,10 +1937,21 @@ private fun PhantomCheckApp(
                                         icon = icon,
                                         label = tabLabel,
                                         modifier = itemModifier,
-                                        compact = isCompactTabBar,
-                                        customIcon = customIcon
+                                        compact = isCompactTabBar
                                     )
                                 }
+                                // 第 4 個核心入口：我的（記憶／洞察／桌面連線／詐騙中心／權限／標籤／設定）
+                                LiquidGlassTabBarItem(
+                                    selected = primaryTabs.indexOf(selectedTab) < 0,
+                                    onClick = {
+                                        haptic(HapticFeedbackType.TextHandleMove)
+                                        showMeHub = true
+                                    },
+                                    icon = Icons.Default.Person,
+                                    label = stringResource(R.string.tab_me),
+                                    modifier = Modifier.weight(1f),
+                                    compact = isCompactTabBar
+                                )
                             }
                         )
                     }
@@ -2253,6 +2276,7 @@ private fun PhantomCheckApp(
                         todayCount = todayCount,
                         unreadCount = unreadCount,
                         todayScamCount = todayScamCount,
+                        onOpenHub = { showMeHub = true },
                         favoritePackages = favoritePackages,
                         mutedPackages = mutedPackages,
                         appGroups = appGroups,
@@ -2527,6 +2551,70 @@ private fun PhantomCheckApp(
             MainTab.INSIGHT -> GlobalSearchScope.ALL
             MainTab.ASSISTANT -> GlobalSearchScope.ALL
             MainTab.LINK -> GlobalSearchScope.ALL
+        }
+        if (showMeHub) {
+            ModalBottomSheet(
+                onDismissRequest = { showMeHub = false },
+                containerColor = Color.Transparent
+            ) {
+                PhantomFloatingSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 20.dp,
+                    contentPadding = 0.dp
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.me_hub_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = stringResource(R.string.me_hub_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        MeHubRow(stringResource(R.string.hub_memory), Icons.Default.Person) {
+                            showMeHub = false
+                            selectedTab = MainTab.MEMORY
+                        }
+                        MeHubRow(stringResource(R.string.hub_insight), Icons.Default.Person) {
+                            showMeHub = false
+                            selectedTab = MainTab.INSIGHT
+                        }
+                        MeHubRow(stringResource(R.string.hub_link), LinkDevicesIcon) {
+                            showMeHub = false
+                            selectedTab = MainTab.LINK
+                        }
+                        MeHubRow(stringResource(R.string.hub_scam), Icons.Default.Refresh) {
+                            showMeHub = false
+                            ctx.startActivity(Intent(ctx, ScamCenterActivity::class.java))
+                        }
+                        MeHubRow(stringResource(R.string.hub_permission), Icons.Default.Settings) {
+                            showMeHub = false
+                            ctx.startActivity(Intent(ctx, PermissionHubActivity::class.java))
+                        }
+                        MeHubRow(stringResource(R.string.hub_tags), Icons.Default.Edit) {
+                            showMeHub = false
+                            ctx.startActivity(Intent(ctx, TagManagementActivity::class.java))
+                        }
+                        MeHubRow(stringResource(R.string.hub_assistant), Icons.Default.Email) {
+                            showMeHub = false
+                            ctx.startActivity(Intent(ctx, AssistantHubActivity::class.java))
+                        }
+                        MeHubRow(stringResource(R.string.hub_settings), Icons.Default.Settings) {
+                            showMeHub = false
+                            ctx.startActivity(Intent(ctx, SettingsActivity::class.java))
+                        }
+                        Spacer(Modifier.height(12.dp))
+                    }
+                }
+            }
         }
         PhantomGlobalSearchOverlay(
             visible = showSearchBar,

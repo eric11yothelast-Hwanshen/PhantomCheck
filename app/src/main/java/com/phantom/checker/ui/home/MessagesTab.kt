@@ -7,6 +7,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -285,11 +287,133 @@ internal fun SearchResultsSection(
     }
 }
 
+/** #635 骨架屏：載入中以流光骨架取代 CircularProgressIndicator（僅動畫階段，靜止即停） */
+@Composable
+private fun SkeletonMessageStack() {
+    val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "skeleton")
+    val alpha by transition.animateFloat(
+        initialValue = 0.30f,
+        targetValue = 0.75f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(900),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+        ),
+        label = "skeletonAlpha"
+    )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        repeat(5) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(78.dp)
+            ) {}
+        }
+    }
+}
+
+/** #635 Bento 資訊儀表板：首頁頂部可橫滑摘要卡（今日／未讀／風險／狀態中心） */@Composable
+private fun HomeBentoStrip(
+    todayCount: Int,
+    unreadCount: Int,
+    todayScamCount: Int,
+    glassState: HazeState,
+    onOpenHub: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        BentoMetricCard(
+            glassState = glassState,
+            label = stringResource(R.string.bento_today),
+            value = todayCount.toString(),
+            modifier = Modifier.width(118.dp)
+        )
+        BentoMetricCard(
+            glassState = glassState,
+            label = stringResource(R.string.bento_unread),
+            value = unreadCount.toString(),
+            modifier = Modifier.width(118.dp),
+            emphasize = unreadCount > 0
+        )
+        BentoMetricCard(
+            glassState = glassState,
+            label = stringResource(R.string.bento_risk),
+            value = todayScamCount.toString(),
+            modifier = Modifier.width(118.dp),
+            emphasize = todayScamCount > 0
+        )
+        PhantomGlassCard(
+            glassState = glassState,
+            modifier = Modifier
+                .width(168.dp)
+                .clickable { onOpenHub() },
+            cornerRadius = 18.dp,
+            contentPadding = 12.dp
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = stringResource(R.string.bento_hub_title),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = stringResource(R.string.bento_hub_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BentoMetricCard(
+    glassState: HazeState,
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    emphasize: Boolean = false
+) {
+    PhantomGlassCard(
+        glassState = glassState,
+        modifier = modifier,
+        cornerRadius = 18.dp,
+        contentPadding = 12.dp
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = if (emphasize) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 internal fun MessagesHomeTab(
-    todayCount: Int,
-    unreadCount: Int,
+    todayCount: Int,    unreadCount: Int,
     todayScamCount: Int,
     favoritePackages: List<String>,
     mutedPackages: Set<String>,
@@ -323,7 +447,8 @@ internal fun MessagesHomeTab(
     onReportBounds: (String, Rect) -> Unit,
     isAppMultiSelectMode: Boolean = false,
     selectedAppPackages: Set<String> = emptySet(),
-    onToggleAppSelect: (String) -> Unit = {}
+    onToggleAppSelect: (String) -> Unit = {},
+    onOpenHub: () -> Unit = {}
 ) {
     val resCtx = LocalContext.current
     val ctx = LocalContext.current
@@ -432,9 +557,19 @@ internal fun MessagesHomeTab(
             }
         }
 
+        // #635 Bento 摘要區：今日／未讀／風險／狀態中心（可橫滑玻璃卡片，資訊優先）
+        if (!isMultiSelectMode && !isAppMultiSelectMode && activeFilter == MessageFilter.All) {
+            HomeBentoStrip(
+                todayCount = todayCount,
+                unreadCount = unreadCount,
+                todayScamCount = todayScamCount,
+                glassState = glassState,
+                onOpenHub = onOpenHub
+            )
+        }
+
         // §4.1 / #416 統計條：單行三段式（1dp×28dp 垂直分隔線）＋同行尾端「全部標已讀」，unread 99→0 高度零跳動
-        Surface(
-            modifier = Modifier
+        Surface(            modifier = Modifier
                 .fillMaxWidth()
                 .onGloballyPositioned { coords ->
                     onReportBounds(OnboardingTargets.STATS_CARD, coords.boundsInRoot())
@@ -915,14 +1050,7 @@ internal fun MessagesHomeTab(
                 when {
                     isLoading && appGroups.isEmpty() -> {
                     item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 40.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator()
-                        }
+                        SkeletonMessageStack()
                     }
                 }
                 appGroups.isEmpty() -> {
