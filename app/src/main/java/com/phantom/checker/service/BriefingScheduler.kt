@@ -250,6 +250,9 @@ class BriefingAlarmReceiver : BroadcastReceiver() {
                     Intent.ACTION_TIMEZONE_CHANGED -> {
                         BriefingScheduler.rescheduleAll(appCtx)
                         BriefingScheduler.maybeCatchUp(appCtx)
+                        // #633 / #636：時區或時間變更後重排 AI 排程鬧鐘與排程簡訊，避免跨時區錯位
+                        runCatching { TaskTemplateScheduler.rescheduleAllEnabled(appCtx) }
+                        runCatching { ScheduledSendScheduler.rescheduleAll(appCtx) }
                     }
                     BriefingScheduler.ACTION_MORNING_BRIEFING -> {
                         // 先重排明日鬧鐘，確保不漏排；再將重活交給 WorkManager OneTimeWorkRequest

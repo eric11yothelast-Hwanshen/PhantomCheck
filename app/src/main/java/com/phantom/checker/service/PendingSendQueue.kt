@@ -229,14 +229,21 @@ object ScheduledSendScheduler {
                 return
             }
         }
-        val sent = SmsSender.send(appCtx, row.phone, row.body, row.subId)
-        if (sent) {
-            recordEcho(appCtx, row)
-            dao.deleteById(scheduledId)
-        } else {
-            notifySendFailed(appCtx, row)
-            dao.deleteById(scheduledId)
+        // #636 / #634 鐵律：排程發送也必須走同一 PendingSendQueue（不得出現繞過緩衝的第二條路徑）
+        PendingSendQueue.enqueue(
+            ctx = appCtx,
+            phone = row.phone,
+            body = row.body,
+            conversationKey = row.conversationKey
+        ) {
+            val sent = SmsSender.send(appCtx, row.phone, row.body, row.subId)
+            if (sent) {
+                recordEcho(appCtx, row)
+            } else {
+                notifySendFailed(appCtx, row)
+            }
         }
+        dao.deleteById(scheduledId)
     }
 
     private suspend fun recordEcho(ctx: Context, row: ScheduledSendEntity) {
@@ -286,10 +293,22 @@ object ScheduledSendScheduler {
         runCatching {
             val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
             ReminderScheduler.ensureChannel(ctx)
+            // 點擊回到主頁訊息分頁，讓使用者重寫回覆
+            val openIntent = Intent(ctx, com.phantom.checker.ui.MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(DailySummaryPolicy.EXTRA_OPEN_TAB, DailySummaryPolicy.TAB_STATS)
+            }
+            val pi = PendingIntent.getActivity(
+                ctx,
+                INVALID_NOTIF_ID,
+                openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
             val notif = NotificationCompat.Builder(ctx, ReminderScheduler.CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_phantom)
                 .setContentTitle(title)
                 .setContentText(body)
+                .setContentIntent(pi)
                 .setAutoCancel(true)
                 .build()
             nm.notify(INVALID_NOTIF_ID, notif)
