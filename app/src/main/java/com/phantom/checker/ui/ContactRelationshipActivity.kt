@@ -102,6 +102,7 @@ class ContactRelationshipActivity : ComponentActivity() {
 }
 
 private data class RelationshipEntry(
+    val id: String,
     val at: Long,
     val kind: String,
     val title: String,
@@ -161,6 +162,7 @@ private fun RelationshipScreen(
             msgs.forEach { m ->
                 list.add(
                     RelationshipEntry(
+                        id = "message_${m.id}",
                         at = m.timestamp,
                         kind = "message",
                         title = "${m.appLabel.ifBlank { m.packageName }} · ${m.sender}",
@@ -170,11 +172,11 @@ private fun RelationshipScreen(
             }
             val notes = db.noteDao().all().filter { it.relatedMessageId in msgIds }.take(20)
             notes.forEach { n ->
-                list.add(RelationshipEntry(n.updatedAt, "note", ctx.getString(R.string.relationship_entry_note), n.content))
+                list.add(RelationshipEntry("note_${n.id}", n.updatedAt, "note", ctx.getString(R.string.relationship_entry_note), n.content))
             }
             val todos = db.todoDao().all().filter { it.relatedMessageId in msgIds }.take(20)
             todos.forEach { t ->
-                list.add(RelationshipEntry(t.createdAt, "todo", if (t.isDone) ctx.getString(R.string.relationship_entry_todo_done) else ctx.getString(R.string.relationship_entry_todo), t.title))
+                list.add(RelationshipEntry("todo_${t.id}", t.createdAt, "todo", if (t.isDone) ctx.getString(R.string.relationship_entry_todo_done) else ctx.getString(R.string.relationship_entry_todo), t.title))
             }
             if (reset) {
                 val memories = db.memoryDao().all()
@@ -188,7 +190,7 @@ private fun RelationshipScreen(
                 }
                 android.util.Log.d("PhantomRelationship", "timeline reset: entries=${msgs.size}, sensitiveExcluded=$sensitiveExcluded")
                 memories.forEach { m ->
-                    list.add(RelationshipEntry(m.updatedAt, "memory", ctx.getString(R.string.relationship_entry_memory), "${m.subject}：${m.content}"))
+                    list.add(RelationshipEntry("memory_${m.id}", m.updatedAt, "memory", ctx.getString(R.string.relationship_entry_memory), "${m.subject}：${m.content}"))
                 }
             }
             list
@@ -316,7 +318,7 @@ private fun RelationshipScreen(
                         modifier = Modifier.padding(top = 6.dp)
                     )
                 }
-                items(dayEntries, key = { "${it.kind}_${it.at}_${it.body.hashCode()}" }) { e ->
+                items(dayEntries, key = { it.id }) { e ->
                     Surface(shape = RoundedCornerShape(10.dp), tonalElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(10.dp)) {
                             Text(

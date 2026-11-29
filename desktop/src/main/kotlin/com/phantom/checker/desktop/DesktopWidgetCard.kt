@@ -82,10 +82,12 @@ fun DesktopWidgetCardWindow(
     val cardHDp = 148
     val saved = remember { OrbPositionStore.resolveFrom(settings.desktopWidgetCardPositions) }
     val initialBounds = remember { primaryWorkAreaBounds() }
-    val startX = saved?.first?.coerceIn(initialBounds.x, (initialBounds.x + initialBounds.width - cardWDp).coerceAtLeast(initialBounds.x))
-        ?: (initialBounds.x + initialBounds.width - cardWDp - 24)
-    val startY = saved?.second?.coerceIn(initialBounds.y, (initialBounds.y + initialBounds.height - cardHDp).coerceAtLeast(initialBounds.y))
-        ?: (initialBounds.y + initialBounds.height - cardHDp - 120)
+    // #625 記憶位置沿用 #611 orb 的 clampToAllMonitors（次螢幕記錄不得被拉回主螢幕）
+    val savedClamped = remember(saved) {
+        saved?.let { clampToAllMonitors(it.first, it.second, cardWDp, cardHDp) }
+    }
+    val startX = savedClamped?.first ?: (initialBounds.x + initialBounds.width - cardWDp - 24)
+    val startY = savedClamped?.second ?: (initialBounds.y + initialBounds.height - cardHDp - 120)
 
     var posX by remember { mutableIntStateOf(startX) }
     var posY by remember { mutableIntStateOf(startY) }
