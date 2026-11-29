@@ -1096,6 +1096,7 @@ fun DesktopFloatingAssistantWindow(
     val pendingQuotes by DesktopChatState.pendingQuotes.collectAsState()
     val quoteContexts by DesktopChatState.quoteContexts.collectAsState()
     val replayQuote by DesktopChatState.replayQuote.collectAsState()
+    val streamingText by DesktopChatState.streamingText.collectAsState()
     // #599 會話抽屜與刪除二次確認（inline 雙擊確認，不新增 AlertDialog 依賴）
     var drawerOpen by remember { mutableStateOf(false) }
     var pendingDeleteChatId by remember { mutableLongStateOf(-1L) }
@@ -1749,7 +1750,41 @@ fun DesktopFloatingAssistantWindow(
                         }
                         if (chatSending) {
                             item {
-                                Text(DesktopStrings.chatThinking, style = MaterialTheme.typography.labelSmall, color = accentColor)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        text = if (streamingText.isBlank()) DesktopStrings.chatThinking else DesktopStrings.chatStreaming,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = accentColor
+                                    )
+                                    Text(
+                                        text = DesktopStrings.chatStopGenerating,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = tokens.error,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .clickable { DesktopChatState.cancelStreaming() }
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
+                        if (streamingText.isNotBlank()) {
+                            item(key = "chat-streaming") {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(tokens.surfaceElevated)
+                                        .padding(8.dp)
+                                ) {
+                                    ProvideTextStyle(MaterialTheme.typography.bodySmall) {
+                                        DesktopMarkdownText(
+                                            markdown = streamingText,
+                                            textColor = tokens.textPrimary,
+                                            accentColor = accentColor
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

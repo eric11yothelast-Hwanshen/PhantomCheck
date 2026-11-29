@@ -3317,4 +3317,5 @@
     <string name="quote_chips_label">已引用 %1$d 則訊息</string>
     <string name="quote_remove">移除引用</string>
     <string name="quote_limit_reached">引用上限為 %1$d 則</string>
+    <string name="chat_stop_generating">中斷</string>
 </resources>

@@ -155,6 +155,9 @@ import com.phantom.checker.util.PhantomSettingsBus
 import com.phantom.checker.widget.ReminderWidgetProvider
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Calendar
@@ -286,6 +289,10 @@ fun ChatAssistantTab(
     var showInputToolsMenu by remember { mutableStateOf(false) }
     var showQuickCommandsDialog by remember { mutableStateOf(false) }
     var pendingImageAttachment by remember { mutableStateOf<PendingImageAttachment?>(null) }
+    // #612 串流輸出：打字機漸出（partial 不入庫；中斷時保存已收部分並註記）
+    val chatStreamFlow = remember { kotlinx.coroutines.flow.MutableStateFlow("") }
+    val streamingText by chatStreamFlow.collectAsState()
+    var streamingJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     // #608 引用至 AI 對話 chips（訊息 id＋短摘要，可單獨移除；上限 MAX_QUOTES）
     var pendingQuotes by remember {
         mutableStateOf<List<com.phantom.checker.shared.QuotePromptItem>>(emptyList())
@@ -584,6 +591,10 @@ fun ChatAssistantTab(
 
         scope.launch {
             isSending = true
+            streamingJob = currentCoroutineContext()[Job]
+            chatStreamFlow.value = ""
+            val partialReply = StringBuilder()
+            var streamSessionId: Long? = null
             try {
             val db = AppDatabaseHolder.db(appCtx)
             val existingId = currentSessionId
@@ -601,6 +612,7 @@ fun ChatAssistantTab(
                 com.phantom.checker.service.DesktopLinkClient.notifyChatChanged("created", createdId)
                 createdId
             }
+            streamSessionId = sessionId
 
             if (!isRetry) {
                 val userEntity = ChatMessageEntity(
@@ -701,7 +713,20 @@ fun ChatAssistantTab(
             }
 
             var retryDegradeStep = 0
-            val result = AiClient.chatAssistant(
+            val streamingEnabled = attachedImage == null
+            val result = if (streamingEnabled) {
+                // #612 串流路徑（純文字）；非 200／非 SSE／斷流時函式內部自動回退非串流
+                AiClient.chatAssistantStream(
+                    systemPrompt = ragBuild.prompt,
+                    history = history,
+                    userMessage = aiUserMessage,
+                    context = appCtx,
+                    onDelta = { delta ->
+                        partialReply.append(delta)
+                        chatStreamFlow.value = chatStreamFlow.value + delta
+                    }
+                )
+            } else AiClient.chatAssistant(
                 systemPrompt = ragBuild.prompt,
                 history = history,
                 userMessage = aiUserMessage,
@@ -1953,11 +1978,34 @@ fun ChatAssistantTab(
                 lastFailedQuery = query
             }
             } catch (ce: kotlinx.coroutines.CancellationException) {
+                // #612 使用者中斷：保存已收部分並註記（partial 不入庫，僅中斷時落地）
+                withContext(NonCancellable) {
+                    val sid = streamSessionId
+                    val partial = partialReply.toString().trim()
+                    if (sid != null && partial.isNotBlank()) {
+                        runCatching {
+                            withContext(Dispatchers.IO) {
+                                AppDatabaseHolder.db(appCtx).chatDao().insertMessage(
+                                    ChatMessageEntity(
+                                        sessionId = sid,
+                                        role = ChatMessageEntity.ROLE_ASSISTANT,
+                                        content = "$partial\n\n（已中斷）"
+                                    )
+                                )
+                            }
+                            com.phantom.checker.service.DesktopLinkClient.notifyChatChanged("activity", sid)
+                            loadMessages(sid)
+                            refreshSessionsOnly()
+                        }
+                    }
+                }
                 throw ce
             } catch (e: Exception) {
                 lastError = e.message ?: resCtx.getString(R.string.chat_s_360c9b)
                 lastFailedQuery = query
             } finally {
+                chatStreamFlow.value = ""
+                streamingJob = null
                 isSending = false
             }
         }
@@ -5790,17 +5838,51 @@ fun ChatAssistantTab(
                     }
 
                     if (isSending) {
-                        item {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.Start
-                            ) {
-                                PhantomGlassCard(
-                                    glassState = glassState,
-                                    cornerRadius = 18.dp,
-                                    contentPadding = 12.dp
+                        if (streamingText.isNotBlank()) {
+                            item(key = "chat_streaming") {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.Start
                                 ) {
-                                    TypingDotsIndicator()
+                                    PhantomGlassCard(
+                                        glassState = glassState,
+                                        cornerRadius = 18.dp,
+                                        contentPadding = 12.dp
+                                    ) {
+                                        Column {
+                                            Text(
+                                                text = streamingText,
+                                                style = MaterialTheme.typography.bodyMedium
+                                            )
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text("▌", color = MaterialTheme.colorScheme.primary)
+                                                Spacer(Modifier.width(8.dp))
+                                                TextButton(onClick = { streamingJob?.cancel() }) {
+                                                    Text(resCtx.getString(R.string.chat_stop_generating))
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            item {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.Start,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    PhantomGlassCard(
+                                        glassState = glassState,
+                                        cornerRadius = 18.dp,
+                                        contentPadding = 12.dp
+                                    ) {
+                                        TypingDotsIndicator()
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                    TextButton(onClick = { streamingJob?.cancel() }) {
+                                        Text(resCtx.getString(R.string.chat_stop_generating))
+                                    }
                                 }
                             }
                         }

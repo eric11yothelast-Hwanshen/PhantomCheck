@@ -3317,4 +3317,5 @@
     <string name="quote_chips_label">%1$d quoted message(s)</string>
     <string name="quote_remove">Remove quote</string>
     <string name="quote_limit_reached">Up to %1$d quoted messages</string>
+    <string name="chat_stop_generating">Stop</string>
 </resources>

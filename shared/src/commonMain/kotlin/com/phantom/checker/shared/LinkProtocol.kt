@@ -66,6 +66,11 @@ object LinkMsgType {
     const val CHAT_CONTEXT_FETCH = "chat.context.fetch"
     const val CHAT_CONTEXT_FETCH_RES = "chat.context.fetch.res"
 
+    // #612 AI 對話串流輸出（additive；舊版端忽略未知 type，最終仍以 CHAT_REPLY 收斂）
+    const val CHAT_STREAM_CHUNK = "chat.stream.chunk"
+    const val CHAT_STREAM_END = "chat.stream.end"
+    const val CHAT_SEND_CANCEL = "chat.send.cancel"
+
     // M2 Write channels
     const val MESSAGES_MARK_READ = "messages.markRead"
     const val MESSAGES_MARK_READ_RES = "messages.markRead.res"
@@ -363,6 +368,28 @@ data class ChatContextItemDto(
 
 data class ChatContextFetchRes(
     val items: List<ChatContextItemDto> = emptyList()
+)
+
+/** #612 串流增量（requestId = 對應 CHAT_SEND 的 reqId；delta 為純文字片段） */
+data class ChatStreamChunkPush(
+    val sessionId: Long = 0L,
+    val requestId: String = "",
+    val delta: String = ""
+)
+
+/** #612 串流結束（content = 最終全文；usage 供桌面端顯示／除錯，不重複扣費） */
+data class ChatStreamEndPush(
+    val sessionId: Long = 0L,
+    val requestId: String = "",
+    val content: String = "",
+    val promptTokens: Int = 0,
+    val completionTokens: Int = 0,
+    val interrupted: Boolean = false
+)
+
+/** #612 桌面端要求中斷目前串流（requestId 對應 CHAT_SEND） */
+data class ChatSendCancelReq(
+    val requestId: String = ""
 )
 
 data class TodoItemDto(

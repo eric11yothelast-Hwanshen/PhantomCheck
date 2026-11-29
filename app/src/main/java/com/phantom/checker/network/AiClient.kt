@@ -24,6 +24,7 @@ import com.phantom.checker.util.MemoRuleEngine
 import com.phantom.checker.util.PhantomPrefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.Interceptor
@@ -2457,6 +2458,104 @@ object AiClient {
         Result.failure(IllegalStateException("未知錯誤"))
     }
 
+
+    /**
+     * #612 AI 對話串流輸出（SSE）：與 [chatAssistant] 相同入參，額外以 [onDelta] 逐段回呼。
+     * - 僅支援純文字（圖片請求沿用既有 chatVision 非串流路徑，回呼一次完整結果）
+     * - 非 200／非 SSE body／空內容／任何例外 → 自動回退 [chatAssistant] 一次（並記錄 log）
+     * - 協程取消即取消 OkHttp call（cancel 立即斷流）
+     * - 額度：沿用呼叫端既有記帳位置，本函式不額外扣費（避免重複扣）
+     */
+    suspend fun chatAssistantStream(
+        systemPrompt: String,
+        history: List<ChatMessage>,
+        userMessage: String,
+        context: Context? = null,
+        imageDataUri: String? = null,
+        onDelta: (String) -> Unit
+    ): Result<AiChatOutcome> = withContext(Dispatchers.IO) {
+        val profile = getProfileForPurpose(context, AiPurpose.CHAT)
+            ?: return@withContext Result.failure(IllegalStateException("尚未設定 AI Provider API Key"))
+        if (!imageDataUri.isNullOrBlank()) {
+            // 視覺分流：既有非串流 chatVision 路徑（一次回傳），由呼叫端視為單一 delta
+            val res = chatAssistant(systemPrompt, history, userMessage, context, imageDataUri = imageDataUri)
+            res.onSuccess { if (it.replyText.isNotEmpty()) onDelta(it.replyText) }
+            return@withContext res
+        }
+
+        val fullUrl = buildFullUrl(profile.baseUrl, profile.resolvedApiPath())
+        val auth = "Bearer ${profile.apiKey.trim()}"
+        val req = ChatRequest(
+            model = profile.model.trim().ifEmpty { FALLBACK_MODEL },
+            messages = buildList {
+                add(ChatMessage("system", systemPrompt))
+                addAll(history.takeLast(30))
+                add(ChatMessage("user", userMessage))
+            },
+            maxTokens = getDefaultChatMaxTokens(profile),
+            temperature = 0.4
+        )
+        suspend fun fallback(reason: String): Result<AiChatOutcome> {
+            android.util.Log.w("PhantomChatStream", "fallback to non-stream: $reason")
+            return chatAssistant(systemPrompt, history, userMessage, context)
+        }
+
+        return@withContext try {
+            enforceRateLimit()
+            val jsonBody = gson.toJsonTree(req).asJsonObject.apply { addProperty("stream", true) }.toString()
+            val httpReq = okhttp3.Request.Builder()
+                .url(fullUrl)
+                .header("Authorization", auth)
+                .header("Content-Type", "application/json")
+                .header("Accept", "text/event-stream")
+                .post(jsonBody.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            val call = chatOkHttpClient.newCall(httpReq)
+            val cancelHandle = coroutineContext[Job]?.invokeOnCompletion { call.cancel() }
+            try {
+                call.execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        return@withContext fallback("http ${resp.code}")
+                    }
+                    val contentType = resp.header("Content-Type").orEmpty()
+                    val source = resp.body?.source()
+                        ?: return@withContext fallback("empty body")
+                    val sb = StringBuilder()
+                    var sawSse = false
+                    var sawData = false
+                    while (!source.exhausted()) {
+                        val line = source.readUtf8Line() ?: break
+                        if (!line.startsWith("data:")) continue
+                        sawSse = true
+                        val payload = line.removePrefix("data:").trim()
+                        if (payload == "[DONE]") break
+                        if (payload.isEmpty()) continue
+                        val obj = runCatching { JsonParser.parseString(payload).asJsonObject }.getOrNull() ?: continue
+                        val deltaNode = runCatching {
+                            obj.getAsJsonArray("choices")?.firstOrNull()?.asJsonObject
+                                ?.getAsJsonObject("delta")
+                        }.getOrNull()
+                        val piece = deltaNode?.get("content")?.takeIf { !it.isJsonNull }?.asString.orEmpty()
+                        if (piece.isNotEmpty()) {
+                            sawData = true
+                            sb.append(piece)
+                            onDelta(piece)
+                        }
+                    }
+                    if (!sawSse || !sawData || sb.isEmpty()) {
+                        return@withContext fallback("non-sse or empty (contentType=$contentType)")
+                    }
+                    Result.success(AiChatOutcome(replyText = sb.toString(), thinkingText = ""))
+                }
+            } finally {
+                cancelHandle?.dispose()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            fallback("${e.javaClass.simpleName}: ${e.message}")
+        }
+    }
 
     internal fun buildWeeklySystemPrompt(locale: Locale = resolveEffectiveAppLocale()): String {
         return if (isZhTwLocale(locale)) {

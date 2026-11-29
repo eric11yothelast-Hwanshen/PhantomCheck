@@ -94,6 +94,7 @@ internal fun DesktopChatPage(
     val pendingQuotes by DesktopChatState.pendingQuotes.collectAsState()
     val quoteContexts by DesktopChatState.quoteContexts.collectAsState()
     val replayQuote by DesktopChatState.replayQuote.collectAsState()
+    val streamingText by DesktopChatState.streamingText.collectAsState()
 
     val renderSessionListCard: @Composable (Modifier) -> Unit = { cardMod ->
         GlassCard(modifier = cardMod, containerColor = if (useDrawer) tokens.popupBg else tokens.surface) {
@@ -297,15 +298,47 @@ internal fun DesktopChatPage(
                                 }
                             }
                         }
+                        // #612 串流打字機漸出（partial 不入庫；完成後由 CHAT_REPLY／STREAM_END 落地）
+                        if (streamingText.isNotBlank()) {
+                            item(key = "chat-streaming") {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.Start
+                                ) {
+                                    val chatCorner = settings.messageCardCornerDp.dp
+                                    Column(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(chatCorner))
+                                            .background(tokens.surface)
+                                            .border(1.dp, accentColor.copy(alpha = 0.25f), RoundedCornerShape(chatCorner))
+                                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                                    ) {
+                                        ProvideTextStyle(
+                                            MaterialTheme.typography.bodyMedium.copy(
+                                                fontSize = MaterialTheme.typography.bodyMedium.fontSize * settings.chatFontSize.multiplier
+                                            )
+                                        ) {
+                                            DesktopMarkdownText(markdown = streamingText, accentColor = accentColor)
+                                        }
+                                        Text("▌", color = accentColor, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
                 AnimatedVisibility(visible = chatSending) {
-                    PulsingThinkingLabel(
-                        text = DesktopStrings.chatThinking,
-                        color = tokens.accentText,
-                        animationsEnabled = motion.allowInfiniteLoops && settings.animationsEnabled && isWindowVisible
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PulsingThinkingLabel(
+                            text = if (streamingText.isBlank()) DesktopStrings.chatThinking else DesktopStrings.chatStreaming,
+                            color = tokens.accentText,
+                            animationsEnabled = motion.allowInfiniteLoops && settings.animationsEnabled && isWindowVisible
+                        )
+                        TextButton(onClick = { DesktopChatState.cancelStreaming() }) {
+                            Text(DesktopStrings.chatStopGenerating, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
                 }
 
                 ChatQuoteChipsRow(

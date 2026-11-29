@@ -15,6 +15,9 @@ import com.phantom.checker.shared.ChatSessionNewRes
 import com.phantom.checker.shared.ChatSessionSummaryDto
 import com.phantom.checker.shared.ChatSessionsChangedPush
 import com.phantom.checker.shared.ChatSessionsListRes
+import com.phantom.checker.shared.ChatSendCancelReq
+import com.phantom.checker.shared.ChatStreamChunkPush
+import com.phantom.checker.shared.ChatStreamEndPush
 import com.phantom.checker.shared.LinkEnvelope
 import com.phantom.checker.shared.LinkMsgType
 import com.phantom.checker.shared.QuotePromptTemplate
@@ -52,6 +55,11 @@ object DesktopChatState {
 
     private val _sending = MutableStateFlow(false)
     val sending: StateFlow<Boolean> = _sending.asStateFlow()
+
+    // ---- #612 串流輸出（打字機漸出；主視窗 Chat 頁與 orb mini chat 共用） ----
+    private val _streamingText = MutableStateFlow("")
+    val streamingText: StateFlow<String> = _streamingText.asStateFlow()
+    private var activeSendReqId: String? = null
 
     /** 一次性錯誤回饋（送出失敗／逾時／手機端錯誤碼），由 UI 消費後呼叫 [clearFeedback] */
     private val _lastErrorFeedback = MutableStateFlow<String?>(null)
@@ -108,6 +116,8 @@ object DesktopChatState {
         _sessionId.value = id
         _bubbles.value = emptyList()
         _sending.value = false
+        _streamingText.value = ""
+        activeSendReqId = null
         _pendingQuotes.value = emptyList()
         requestHistory(id)
     }
@@ -119,6 +129,8 @@ object DesktopChatState {
         _sessionId.value = 0L
         _bubbles.value = emptyList()
         _sending.value = false
+        _streamingText.value = ""
+        activeSendReqId = null
         _lastErrorFeedback.value = null
         _pendingQuotes.value = emptyList()
         pendingNewSession = true
@@ -142,7 +154,7 @@ object DesktopChatState {
             .take(QuotePromptTemplate.MAX_QUOTES)
         val ok = link.sendCommand(
             LinkMsgType.CHAT_SEND,
-            UUID.randomUUID().toString(),
+            UUID.randomUUID().toString().also { activeSendReqId = it },
             ChatSendReq(
                 text = text,
                 sessionId = targetId,
@@ -156,6 +168,7 @@ object DesktopChatState {
             return false
         }
         _sending.value = true
+        _streamingText.value = ""
         val now = System.currentTimeMillis()
         appendBubble(
             ChatBubbleDto(
@@ -177,7 +190,6 @@ object DesktopChatState {
     }
 
     // ---- #608 引用 chips 操作 ----
-
     /** 加入一則引用（重複視為已存在；上限 MAX_QUOTES，超出以提示回饋） */
     fun addPendingQuote(item: ChatContextItemDto) {
         if (item.id <= 0L) return
@@ -220,6 +232,12 @@ object DesktopChatState {
 
     fun dismissQuoteReplay() {
         _replayQuote.value = null
+    }
+
+    /** #612 中斷目前串流（送 CHAT_SEND_CANCEL；手機會保存已收部分並註記） */
+    fun cancelStreaming() {
+        val reqId = activeSendReqId ?: return
+        launchSend(LinkMsgType.CHAT_SEND_CANCEL, ChatSendCancelReq(requestId = reqId))
     }
 
     /** 斷線或 ERROR/TIMEOUT 時結束送出中狀態（保留既有逾時錯誤提示行為） */
@@ -267,6 +285,8 @@ object DesktopChatState {
                 timeoutJob?.cancel()
                 timeoutJob = null
                 _sending.value = false
+                _streamingText.value = ""
+                activeSendReqId = null
                 val current = _sessionId.value
                 // 非當前會話的回覆（含新對話 adopt 前的 0）只刷新列表，不注入當前視圖
                 if (current != 0L && res.sessionId > 0L && res.sessionId != current) {
@@ -279,13 +299,35 @@ object DesktopChatState {
                 }
                 if (res.ok) {
                     val now = System.currentTimeMillis()
-                    appendBubble(ChatBubbleDto(now, "assistant", res.content, now))
+                    // #612 STREAM_END 可能已先落地最終氣泡：同內容不重複追加
+                    val last = _bubbles.value.lastOrNull()
+                    if (!(last?.role == "assistant" && last.content == res.content)) {
+                        appendBubble(ChatBubbleDto(now, "assistant", res.content, now))
+                    }
                     // 新對話首則回覆要讓列表立刻出現該會話
                     refreshJob?.cancel()
                     refreshJob = appScope?.launch { delay(150L); requestSessions() }
                 } else {
                     _lastErrorFeedback.value = "${res.errorCode}: ${res.errorMessage}"
                     appendBubble(assistantErrorBubble("${res.errorCode}: ${res.errorMessage}"))
+                }
+            }
+
+            // #612 串流增量／結束
+            LinkMsgType.CHAT_STREAM_CHUNK -> {
+                val push = runCatching { gson.fromJson(env.payloadJson, ChatStreamChunkPush::class.java) }.getOrNull() ?: return
+                if (push.sessionId > 0L) _sessionId.value = push.sessionId
+                _streamingText.value = _streamingText.value + push.delta
+            }
+
+            LinkMsgType.CHAT_STREAM_END -> {
+                val push = runCatching { gson.fromJson(env.payloadJson, ChatStreamEndPush::class.java) }.getOrNull() ?: return
+                _streamingText.value = ""
+                if (push.content.isNotBlank()) {
+                    val last = _bubbles.value.lastOrNull()
+                    if (!(last?.role == "assistant" && last.content == push.content)) {
+                        appendBubble(assistantBubble(push.content))
+                    }
                 }
             }
 
@@ -362,6 +404,11 @@ object DesktopChatState {
     }
 
     private fun assistantErrorBubble(content: String): ChatBubbleDto {
+        val now = System.currentTimeMillis()
+        return ChatBubbleDto(now, "assistant", content, now)
+    }
+
+    private fun assistantBubble(content: String): ChatBubbleDto {
         val now = System.currentTimeMillis()
         return ChatBubbleDto(now, "assistant", content, now)
     }

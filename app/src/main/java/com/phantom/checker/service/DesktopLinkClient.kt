@@ -32,13 +32,16 @@ import com.phantom.checker.widget.TodoTodayWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -110,6 +113,9 @@ object DesktopLinkClient {
 
     private val gson = Gson()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** #612 進行中的 CHAT_SEND 串流（requestId → Job），供 CHAT_SEND_CANCEL 立即斷流 */
+    private val activeChatStreams = java.util.concurrent.ConcurrentHashMap<String, Job>()
 
     private val _status = MutableStateFlow(PhoneLinkStatus())
     val status: StateFlow<PhoneLinkStatus> = _status.asStateFlow()
@@ -1316,6 +1322,16 @@ object DesktopLinkClient {
                 sendEnvelope(ws, LinkMsgType.CHAT_CONTEXT_FETCH_RES, env.reqId, ChatContextFetchRes(items = items))
             }
 
+            // #612 桌面端中斷串流（立即取消 OkHttp call，保存已收部分並註記）
+            LinkMsgType.CHAT_SEND_CANCEL -> {
+                val req = runCatching { gson.fromJson(env.payloadJson, ChatSendCancelReq::class.java) }.getOrNull()
+                val requestId = req?.requestId.orEmpty()
+                if (requestId.isNotBlank()) {
+                    activeChatStreams.remove(requestId)?.cancel()
+                    DesktopLinkStore.recordAuditLog(appCtx, desktopId, LinkMsgType.CHAT_SEND_CANCEL, true, "req=$requestId")
+                }
+            }
+
             LinkMsgType.CHAT_SEND -> {
                 val req = runCatching { gson.fromJson(env.payloadJson, ChatSendReq::class.java) }.getOrNull() ?: ChatSendReq()
                 val text = req.text.trim()
@@ -1334,6 +1350,10 @@ object DesktopLinkClient {
                     "len=${text.length},quotes=${quoteIds.size}"
                 )
                 scope.launch {
+                    // #612 註冊進行中的串流，供 CHAT_SEND_CANCEL 立即斷流
+                    if (env.reqId.isNotBlank()) {
+                        currentCoroutineContext()[Job]?.let { activeChatStreams[env.reqId] = it }
+                    }
                     val quoteItems = quoteIds.mapNotNull { id -> runCatching { buildQuotePromptItem(db, id) }.getOrNull() }
                     val missingQuotes = quoteIds.size - quoteItems.size
                     val aiMessage = QuotePromptTemplate.buildUserMessage(
@@ -1395,27 +1415,73 @@ object DesktopLinkClient {
                         }
                         append("</本機訊息快照>")
                     }
-                    val result = AiClient.chatAssistant(
-                        systemPrompt = contextBlock,
-                        history = existing,
-                        userMessage = aiMessage,
-                        context = appCtx,
-                        // #610 桌面 mini chat 圖片附件：沿用既有 chatVision 分流（chatAssistant imageDataUri 路徑）
-                        imageDataUri = req.imageDataUri.takeIf { it.isNotBlank() }
-                    )
-                    result.onSuccess { outcome ->
-                        val replyRaw = outcome.replyText.trim()
-                        // #608 引用不存在時誠實於回覆註記（靜默略過，不中斷對話）
-                        val reply = if (missingQuotes > 0) {
-                            "$replyRaw\n\n（註：$missingQuotes 則引用訊息已不存在，已略過）"
-                        } else {
-                            replyRaw
+                    val requestId = env.reqId
+                    val partialReply = StringBuilder()
+                    try {
+                        val result = AiClient.chatAssistantStream(
+                            systemPrompt = contextBlock,
+                            history = existing,
+                            userMessage = aiMessage,
+                            context = appCtx,
+                            imageDataUri = req.imageDataUri.takeIf { it.isNotBlank() },
+                            onDelta = { delta ->
+                                partialReply.append(delta)
+                                // #612 串流增量即時推播（reqId 供桌面端關聯與中斷）
+                                sendEnvelope(
+                                    ws,
+                                    LinkMsgType.CHAT_STREAM_CHUNK,
+                                    "",
+                                    ChatStreamChunkPush(sessionId = sid, requestId = requestId, delta = delta)
+                                )
+                            }
+                        )
+                        result.onSuccess { outcome ->
+                            val replyRaw = outcome.replyText.trim()
+                            // #608 引用不存在時誠實於回覆註記（靜默略過，不中斷對話）
+                            val reply = if (missingQuotes > 0) {
+                                "$replyRaw\n\n（註：$missingQuotes 則引用訊息已不存在，已略過）"
+                            } else {
+                                replyRaw
+                            }
+                            db.chatDao().insertMessage(ChatMessageEntity(sessionId = sid, role = ChatMessageEntity.ROLE_ASSISTANT, content = reply))
+                            notifyChatChanged("activity", sid)
+                            // #612 串流結束（最終全文）＋既有 CHAT_REPLY（舊版桌面端仍可運作）
+                            sendEnvelope(
+                                ws,
+                                LinkMsgType.CHAT_STREAM_END,
+                                "",
+                                ChatStreamEndPush(sessionId = sid, requestId = requestId, content = reply)
+                            )
+                            sendEnvelope(ws, LinkMsgType.CHAT_REPLY, env.reqId, ChatReplyRes(ok = true, sessionId = sid, role = "assistant", content = reply))
+                        }.onFailure { err ->
+                            sendEnvelope(ws, LinkMsgType.CHAT_REPLY, env.reqId, ChatReplyRes(ok = false, sessionId = sid, errorCode = LinkErrorCode.INTERNAL_ERROR, errorMessage = err.message ?: "Chat failed"))
                         }
-                        db.chatDao().insertMessage(ChatMessageEntity(sessionId = sid, role = ChatMessageEntity.ROLE_ASSISTANT, content = reply))
-                        notifyChatChanged("activity", sid)
-                        sendEnvelope(ws, LinkMsgType.CHAT_REPLY, env.reqId, ChatReplyRes(ok = true, sessionId = sid, role = "assistant", content = reply))
-                    }.onFailure { err ->
-                        sendEnvelope(ws, LinkMsgType.CHAT_REPLY, env.reqId, ChatReplyRes(ok = false, sessionId = sid, errorCode = LinkErrorCode.INTERNAL_ERROR, errorMessage = err.message ?: "Chat failed"))
+                    } catch (cancel: kotlinx.coroutines.CancellationException) {
+                        // #612 中斷：保存已收部分並註記（以 NonCancellable 確保仍能寫入與回報）
+                        withContext(NonCancellable) {
+                            val partial = partialReply.toString().trim()
+                            val saved = if (partial.isBlank()) {
+                                "（已中斷）"
+                            } else {
+                                "$partial\n\n（已中斷）"
+                            }
+                            runCatching {
+                                db.chatDao().insertMessage(
+                                    ChatMessageEntity(sessionId = sid, role = ChatMessageEntity.ROLE_ASSISTANT, content = saved)
+                                )
+                                notifyChatChanged("activity", sid)
+                                sendEnvelope(
+                                    ws,
+                                    LinkMsgType.CHAT_STREAM_END,
+                                    "",
+                                    ChatStreamEndPush(sessionId = sid, requestId = requestId, content = saved, interrupted = true)
+                                )
+                                sendEnvelope(ws, LinkMsgType.CHAT_REPLY, env.reqId, ChatReplyRes(ok = true, sessionId = sid, role = "assistant", content = saved))
+                            }
+                        }
+                        throw cancel
+                    } finally {
+                        if (requestId.isNotBlank()) activeChatStreams.remove(requestId)
                     }
                 }
             }
