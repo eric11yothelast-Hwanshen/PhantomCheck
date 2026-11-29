@@ -1760,24 +1760,36 @@ data class TaskTemplateEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
     val isEnabled: Boolean = true,
-    val triggerType: String = TRIGGER_DAILY, // "daily" | "weekly" | "interval"
+    val triggerType: String = TRIGGER_DAILY, // "once" | "daily" | "weekly" | "monthly" | "interval"
     val triggerTime: String = "09:00", // HH:mm
     val intervalMinutes: Int = 60,
-    val queryKey: String = QUERY_MESSAGES_DIGEST, // messages_digest | notes_digest | todos_digest | antifraud_digest
+    /** #633 一次性排程的絕對時間（epoch ms）；非 once 時為 0 */
+    val fireAtMillis: Long = 0L,
+    /** #633 單一排程聯網開關（預設開啟；關閉時只走純本機聚合路徑並標示「離線生成」） */
+    val networkEnabled: Boolean = true,
+    /** #633 AI 生成提示詞任務的自訂提示詞（queryKey = ai_prompt 時使用） */
+    val customPrompt: String = "",
+    val queryKey: String = QUERY_MESSAGES_DIGEST, // messages_digest | notes_digest | todos_digest | antifraud_digest | ai_prompt
     val polishEnabled: Boolean = true,
     val deliverTo: String = DELIVER_PROACTIVE_AND_NOTIF, // proactive_chat | proactive_and_notif
     val createdAt: Long = System.currentTimeMillis(),
     val lastRunAt: Long = 0L
 ) {
     companion object {
+        const val TRIGGER_ONCE = "once"
         const val TRIGGER_DAILY = "daily"
         const val TRIGGER_WEEKLY = "weekly"
+        const val TRIGGER_MONTHLY = "monthly"
         const val TRIGGER_INTERVAL = "interval"
+
+        /** #633 對標 Gemini Scheduled Actions：同時最多 10 個啟用中排程 */
+        const val MAX_ACTIVE_TASKS = 10
 
         const val QUERY_MESSAGES_DIGEST = "messages_digest"
         const val QUERY_NOTES_DIGEST = "notes_digest"
         const val QUERY_TODOS_DIGEST = "todos_digest"
         const val QUERY_ANTIFRAUD_DIGEST = "antifraud_digest"
+        const val QUERY_AI_PROMPT = "ai_prompt"
 
         const val DELIVER_PROACTIVE_CHAT = "proactive_chat"
         const val DELIVER_PROACTIVE_AND_NOTIF = "proactive_and_notif"
@@ -1786,7 +1798,8 @@ data class TaskTemplateEntity(
             QUERY_MESSAGES_DIGEST,
             QUERY_NOTES_DIGEST,
             QUERY_TODOS_DIGEST,
-            QUERY_ANTIFRAUD_DIGEST
+            QUERY_ANTIFRAUD_DIGEST,
+            QUERY_AI_PROMPT
         )
     }
 }
@@ -1801,6 +1814,13 @@ interface TaskTemplateDao {
 
     @Query("SELECT * FROM task_template WHERE isEnabled = 1 ORDER BY id ASC")
     suspend fun enabled(): List<TaskTemplateEntity>
+
+    /** #633 上限 10 個啟用中排程檢查 */
+    @Query("SELECT COUNT(*) FROM task_template WHERE isEnabled = 1")
+    suspend fun enabledCount(): Int
+
+    @Query("UPDATE task_template SET isEnabled = :enabled WHERE id = :id")
+    suspend fun setEnabled(id: Long, enabled: Boolean)
 
     @Query("SELECT * FROM task_template WHERE id = :id LIMIT 1")
     suspend fun byId(id: Long): TaskTemplateEntity?
@@ -2208,7 +2228,7 @@ interface GroupReportDao {
         GroupReportTargetEntity::class,
         GroupReportEntity::class
     ],
-    version = 25,
+    version = 26,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -2765,6 +2785,19 @@ abstract class AppDatabase : RoomDatabase() {
         val MIGRATION_24_25 = object : Migration(24, 25) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `chat_messages` ADD COLUMN `referencedMessageIds` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        /**
+         * #633 AI 排程任務非破壞性遷移 25→26：
+         * task_template 新增 fireAtMillis（一次性絕對時間）與 networkEnabled（單一排程聯網開關）。
+         * 既有 daily/weekly/interval 排程沿用原欄位，資料零損失。
+         */
+        val MIGRATION_25_26 = object : Migration(25, 26) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `task_template` ADD COLUMN `fireAtMillis` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `task_template` ADD COLUMN `networkEnabled` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `task_template` ADD COLUMN `customPrompt` TEXT NOT NULL DEFAULT ''")
             }
         }
     }

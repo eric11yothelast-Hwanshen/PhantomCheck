@@ -3024,6 +3024,8 @@ fun ChatAssistantTab(
         }
 
         // #366 主動訊息聊天室入口（預設收起＋未讀徽章；點開即已讀並進入專屬主動訊息聊天室）
+        // #633 右側新增同風格「排程」按鈕，開啟排程管理 sheet
+        var showScheduleSheet by remember { mutableStateOf(false) }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -3110,6 +3112,31 @@ fun ChatAssistantTab(
                     }
                 }
             }
+            // #633 排程管理入口（同風格膠囊，位於主動訊息按鈕右側）
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = com.phantom.checker.ui.phantomSurfaceAlpha(0.55f)),
+                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable { showScheduleSheet = true }
+            ) {
+                Text(
+                    text = stringResource(R.string.schedule_button),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                )
+            }
+        }
+
+        if (showScheduleSheet) {
+            com.phantom.checker.ui.chat.ScheduledTasksSheet(
+                onDismiss = { showScheduleSheet = false },
+                onShowSnackbar = { msg ->
+                    android.widget.Toast.makeText(appCtx, msg, android.widget.Toast.LENGTH_SHORT).show()
+                }
+            )
         }
 
         // #366 / #407 單一對話框連續性：壓縮錨點（點擊展開全文或帶入對話，過期自動消失）＋未決事項膠囊列（至多 3 顆，無未決不佔位）

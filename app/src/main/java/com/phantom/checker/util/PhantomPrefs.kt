@@ -172,6 +172,8 @@ private const val KEY_EXPANDED_SUBCARDS = "settings_expanded_subcards"
     private const val KEY_PERSISTENT_NOTIF_ICONS = "persistent_notif_show_icons"
     private const val KEY_PERSISTENT_NOTIF_STYLE = "persistent_notif_style"
     private const val KEY_SWIPE_DELETE_ENABLED = "swipe_delete_enabled"
+    /** #633 排程任務全域聯網開關 */
+    private const val KEY_SCHEDULED_TASK_NETWORK = "scheduled_task_network_enabled"
     private const val KEY_HAPTIC_ENABLED = "haptic_feedback_enabled"
     private const val KEY_GLASS_EFFECT_ENABLED = "glass_effect_enabled"
     private const val KEY_CHAT_SUGGESTIONS_ENABLED = "chat_suggestions_enabled"
@@ -988,6 +990,14 @@ private const val KEY_EXPANDED_SUBCARDS = "settings_expanded_subcards"
 
     fun setSwipeToDeleteEnabled(ctx: Context, enabled: Boolean) {
         prefs(ctx).edit().putBoolean(KEY_SWIPE_DELETE_ENABLED, enabled).apply()
+    }
+
+    /** #633 排程任務全域聯網開關（預設開；關閉時所有排程只走純本機路徑並標示「離線生成」） */
+    fun isScheduledTaskNetworkEnabled(ctx: Context): Boolean =
+        prefs(ctx).getBoolean(KEY_SCHEDULED_TASK_NETWORK, true)
+
+    fun setScheduledTaskNetworkEnabled(ctx: Context, enabled: Boolean) {
+        prefs(ctx).edit().putBoolean(KEY_SCHEDULED_TASK_NETWORK, enabled).apply()
     }
 
     /** 觸覺回饋開關（預設開） */
