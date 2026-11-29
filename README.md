@@ -51,6 +51,11 @@ Before use, please read the [Privacy Policy (PRIVACY.md)](PRIVACY.md) and [Discl
 
 For the complete changelog, see [CHANGELOG.md](CHANGELOG.md).
 
+### v5.6.3 Release Highlights (versionCode 69, Desktop 0.12.1, 2026-11-29)
+
+- **Startup Crash Fix after the v6.0.0 Rollback (#651, PR #652)**: devices that had installed v6.0.0 crashed on every launch after upgrading back to the 5.x line, because the Room schema downgrade path (27→25) was missing; `DbDowngradeHelper` now checks `PRAGMA user_version` before Room opens and, on 26–27, downgrades the DB structure back to v25 in a single transaction (drops `scheduled_sends` and the three v6 `task_template` columns, rebuilds the v25 identity), idempotent and non-fatal on failure, preserving all user messages, notes and to-dos.
+- **中文摘要**：曾安裝 v6.0.0 的裝置覆蓋回 5.x 後每次啟動必閃退（Room schema 27→25 降級缺失，App 初始化 DB 即拋 `IllegalStateException`）；本版新增 `DbDowngradeHelper`，在任何 Room 開啟前偵測 `user_version` 26–27 並以單一 transaction 將 DB 結構降回 v25（移除 `scheduled_sends` 與 `task_template` v6 三欄、重建 v25 identity），冪等且失敗不崩潰，使用者訊息／記事／待辦資料零損失。
+
 ### v5.6.2 Release Highlights (versionCode 68, Desktop 0.12.1, 2026-11-29)
 
 - **Full v6.0.0 Rollback (#647, #649)**: Reverted the entire v6.0.0 batch (#630–#636, #641, part of #643, #645) so the code is identical to 5.6.1; `versionCode` 68 and Desktop `0.12.1` exist only as an overwrite-upgrade carrier (68>67, 0.12.1>0.12.0) for devices already on v6.0.0, and the v6.0.0 Release and tag were removed.

@@ -3,6 +3,27 @@
 本專案遵循 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/) 格式，並採用語意化版本控制。
 This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses Semantic Versioning.
 
+## [5.6.3] - 2026-11-29
+
+- **Tag 比較**：[`v5.6.2...v5.6.3`](https://github.com/eric11yothelast-Hwanshen/PhantomCheck/compare/v5.6.2...v5.6.3)（`versionCode = 69`、`versionName = "5.6.3"`；桌面端 `desktopVersion = "0.12.1"`，本版無桌面程式變更）
+- **發佈資產**：簽章 `app-release.apk`、`PhantomCheckDesktop-0.12.1-setup.exe`，並附 `.sha256` 校驗。
+
+### 修復
+- **v6.0.0 回退後 DB schema 降級閃退（#651）**：v6.0.0 把 Room schema 由 25 升到 27，#648 整批回退後程式碼回到 25，但曾安裝 v6.0.0 的裝置 DB 檔 `user_version` 仍是 27；5.x Room 開啟時因版本較新、identity 不符拋 `IllegalStateException`，於 App 初始化 DB 時即閃退（每次啟動必現）。本版補上降級路徑，覆蓋安裝後即可正常啟動。
+- **新增 `DbDowngradeHelper`（#651，PR #652）**：啟動時於任何 Room 開啟前讀取 `PRAGMA user_version`，偵測 26–27 即於單一 transaction 內將 DB 結構降回 v25（移除 `scheduled_sends` 與 `task_template` 的 v6 三欄 `fireAtMillis`／`networkEnabled`／`customPrompt`、移除 `room_master_table` 讓 Room 重建 v25 identity），冪等、失敗只記錄日誌不崩潰，未使用 destructive downgrade。
+- **資料保留（#651）**：使用者訊息／記事／待辦等資料零損失，僅丟棄已整批回退的 v6 專屬資料（`scheduled_sends` 內容與 `task_template` 三欄）。
+
+### 變更
+- **版號載體（發佈同步）**：`versionCode` 69、`versionName` 5.6.3；桌面端維持 `0.12.1`（本版無桌面程式變更，vc 69>68 已滿足手機覆蓋升級路徑）。
+
+### English
+- **Tag Compare**: [`v5.6.2...v5.6.3`](https://github.com/eric11yothelast-Hwanshen/PhantomCheck/compare/v5.6.2...v5.6.3) (`versionCode = 69`, `versionName = "5.6.3"`; Desktop `desktopVersion = "0.12.1"`, no desktop code changes in this release)
+- **Release Assets**: signed `app-release.apk`, `PhantomCheckDesktop-0.12.1-setup.exe`, plus `.sha256` checksums.
+- **Fixed (#651 startup crash after the v6.0.0 rollback)**: v6.0.0 raised the Room schema from 25 to 27; after the full rollback (#648) the code returned to 25, but devices that had installed v6.0.0 kept `user_version = 27`, so 5.x Room threw `IllegalStateException` on a newer-version/identity-mismatched database and the app crashed on every launch while opening the DB. This release restores a downgrade path so an overwrite install starts normally.
+- **Added `DbDowngradeHelper` (#651, PR #652)**: before Room opens, it reads `PRAGMA user_version` and, on 26–27, downgrades the DB structure back to v25 in a single transaction (drops `scheduled_sends` and the three v6 `task_template` columns `fireAtMillis` / `networkEnabled` / `customPrompt`, removes `room_master_table` so Room rebuilds the v25 identity); idempotent, failure is logged without crashing, and no destructive downgrade is used.
+- **Data preservation (#651)**: user messages, notes and to-dos are kept with zero loss; only the already-rolled-back v6-only data (`scheduled_sends` rows and the three `task_template` columns) is discarded.
+- **Version carrier (release sync)**: `versionCode` 69, `versionName` 5.6.3; Desktop stays `0.12.1` (no desktop code changes; 69>68 already satisfies the phone overwrite-upgrade path).
+
 ## [5.6.2] - 2026-11-29
 
 - **Tag 比較**：[`v5.6.1...v5.6.2`](https://github.com/eric11yothelast-Hwanshen/PhantomCheck/compare/v5.6.1...v5.6.2)（`versionCode = 68`、`versionName = "5.6.2"`；桌面端 `desktopVersion = "0.12.1"`）
