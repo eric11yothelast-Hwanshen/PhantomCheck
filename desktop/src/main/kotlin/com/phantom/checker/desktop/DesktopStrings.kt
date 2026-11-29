@@ -564,6 +564,17 @@ object DesktopStrings {
     // #612 串流輸出
     val chatStreaming get() = t("生成中…", "Streaming…")
     val chatStopGenerating get() = t("中斷", "Stop")
+    // #615 桌面 widget 小卡
+    val widgetCardTitle get() = t("今日快覽", "Today at a glance")
+    val widgetCardOffline get() = t("離線：未連線手機，暫不顯示資料", "Offline: phone not connected")
+    val widgetCardOfflineShort get() = t("離線", "Offline")
+    val widgetCardNoTodos get() = t("今日尚無待辦", "No to-dos today")
+    val widgetCardLoading get() = t("載入中…", "Loading…")
+    val widgetCardNoUnread get() = t("無未讀訊息", "No unread messages")
+    val widgetCardConnected get() = t("已連線", "Connected")
+    val widgetCardDisconnected get() = t("離線", "Disconnected")
+    fun trayWidgetCard(enabled: Boolean): String =
+        t(if (enabled) "關閉今日快覽小卡" else "開啟今日快覽小卡", if (enabled) "Hide widget card" else "Show widget card")
     // #608 訊息引用至 AI 對話
     val chatQuoteToAi get() = t("引用至 AI 對話", "Quote to AI")
     val chatQuoteChipsTitle get() = t("引用訊息（最多 3 則）", "Quoted messages (max 3)")

@@ -659,6 +659,31 @@ fun DesktopSettingsCenter(
 
                 if (activeSub == SettingsSubTab.SYSTEM) {
                     SettingsPageHeader(DesktopStrings.settingsTabSystem, DesktopStrings.settingsPageSystemDesc)
+                    // #615 今日快覽小卡（預設關）
+                    GlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .settingsAnchor(listOf("desktop_widget_card"), highlightId, accentColor) { id, y -> anchorOffsets[id] = y }
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(DesktopStrings.widgetCardTitle, style = MaterialTheme.typography.bodySmall, color = tokens.textPrimary)
+                                Text(
+                                    text = DesktopStrings.trayWidgetCard(settings.desktopWidgetCardEnabled),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = tokens.textMuted
+                                )
+                            }
+                            Switch(
+                                checked = settings.desktopWidgetCardEnabled,
+                                onCheckedChange = { v -> DesktopSettingsStore.update { it.copy(desktopWidgetCardEnabled = v) } }
+                            )
+                        }
+                    }
                     // 1. Language
                     GlassCard(
                         modifier = Modifier

@@ -48,6 +48,7 @@ object DesktopSettingsCatalog {
         DesktopSettingEntry("backoff_ping", "SYSTEM", "重連退避與 Ping 心跳間隔", "Reconnect Backoff & Ping Interval", "backoff ping interval 重連 間隔 心跳"),
         DesktopSettingEntry("time_preview", "SYSTEM", "24 小時制時間與預覽長度", "24-Hour Time & Preview Length", "time 24h preview length 時間 預覽 長度"),
         DesktopSettingEntry("diag_reset", "SYSTEM", "診斷匯出／開啟日誌資料夾／重設設定", "Diagnostics / Log Folder / Reset Settings", "log diagnostic export reset 診斷 日誌 匯出 重設"),
+        DesktopSettingEntry("desktop_widget_card", "SYSTEM", "今日快覽小卡（待辦／未讀／電量，預設關）", "Today Widget Card (To-dos / Unread / Battery)", "widget card 小卡 快覽 待辦 未讀 電量"),
         // ABOUT (2)
         DesktopSettingEntry("check_updates", "ABOUT", "檢查桌面端更新與近期版本說明", "Check Updates & Release Notes", "update release version 更新 版本"),
         DesktopSettingEntry("about_links", "ABOUT", "關於 PhantomCheck 與隱私權／授權條款", "About PhantomCheck, Privacy & License", "about version license privacy repo 關於 版本 隱私 授權")

@@ -125,6 +125,9 @@ data class DesktopSettings(
     val notifyScreenMode: String = "PRIMARY",
     // #611 各螢幕懸浮球位置記憶（JSON: {"<deviceId>":"x,y"}；空字串＝尚未記錄，回溯相容舊 floatingOrbX/Y）
     val floatingOrbPositions: String = "",
+    // #615 桌面 widget 小卡（預設關；位置記憶沿用同一 per-device JSON 格式）
+    val desktopWidgetCardEnabled: Boolean = false,
+    val desktopWidgetCardPositions: String = "",
     // #501 Filters & Focus collapsible section persistence
     val rulesCollapseAllowlist: Boolean = false,
     val rulesCollapseTags: Boolean = false,
@@ -265,6 +268,8 @@ object DesktopSettingsStore {
             floatingOrbY = p.getProperty("floatingOrbY", Int.MIN_VALUE.toString()).toIntOrNull() ?: Int.MIN_VALUE,
             notifyScreenMode = p.getProperty("notifyScreenMode", "PRIMARY"),
             floatingOrbPositions = p.getProperty("floatingOrbPositions", ""),
+            desktopWidgetCardEnabled = p.getProperty("desktopWidgetCardEnabled", "false").toBoolean(),
+            desktopWidgetCardPositions = p.getProperty("desktopWidgetCardPositions", ""),
             rulesCollapseAllowlist = p.getProperty("rulesCollapseAllowlist", "false").toBoolean(),
             rulesCollapseTags = p.getProperty("rulesCollapseTags", "false").toBoolean(),
             rulesCollapseMuted = p.getProperty("rulesCollapseMuted", "false").toBoolean(),
@@ -368,6 +373,7 @@ object DesktopSettingsStore {
         if (prev.sidebarWidthDp != next.sidebarWidthDp || prev.sidebarCollapsed != next.sidebarCollapsed ||
             prev.defaultStartupTab != next.defaultStartupTab
         ) add("sidebar_startup")
+        if (prev.desktopWidgetCardEnabled != next.desktopWidgetCardEnabled) add("desktop_widget_card")
     }
 
     private fun mergeRecent(prev: String, ids: List<String>): String {
@@ -452,6 +458,8 @@ object DesktopSettingsStore {
             p.setProperty("floatingOrbY", s.floatingOrbY.toString())
             p.setProperty("notifyScreenMode", s.notifyScreenMode)
             p.setProperty("floatingOrbPositions", s.floatingOrbPositions)
+            p.setProperty("desktopWidgetCardEnabled", s.desktopWidgetCardEnabled.toString())
+            p.setProperty("desktopWidgetCardPositions", s.desktopWidgetCardPositions)
             p.setProperty("rulesCollapseAllowlist", s.rulesCollapseAllowlist.toString())
             p.setProperty("rulesCollapseTags", s.rulesCollapseTags.toString())
             p.setProperty("rulesCollapseMuted", s.rulesCollapseMuted.toString())

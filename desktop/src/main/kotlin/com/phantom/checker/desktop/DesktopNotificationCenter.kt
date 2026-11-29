@@ -683,14 +683,28 @@ internal object OrbPositionStore {
 
     /** 開機解析：主螢幕記錄優先，其次任一仍存在螢幕，最後回退舊版 floatingOrbX/Y */
     fun resolve(settings: DesktopSettings): Pair<Int, Int>? {
-        val map = read(settings.floatingOrbPositions)
-        val screens = DesktopScreenMetrics.screens()
-        screens.firstOrNull()?.let { primary -> map[primary.deviceId]?.let { return parsePoint(it) } }
-        screens.forEach { screen -> map[screen.deviceId]?.let { return parsePoint(it) } }
+        resolveFrom(settings.floatingOrbPositions)?.let { return it }
         if (settings.floatingOrbX != Int.MIN_VALUE && settings.floatingOrbY != Int.MIN_VALUE) {
             return settings.floatingOrbX to settings.floatingOrbY
         }
         return null
+    }
+
+    /** #615 通用：從 per-device JSON 解析目前有效位置（主螢幕優先） */
+    fun resolveFrom(raw: String): Pair<Int, Int>? {
+        val map = read(raw)
+        val screens = DesktopScreenMetrics.screens()
+        screens.firstOrNull()?.let { primary -> map[primary.deviceId]?.let { return parsePoint(it) } }
+        screens.forEach { screen -> map[screen.deviceId]?.let { return parsePoint(it) } }
+        return null
+    }
+
+    /** #615 通用：寫回指定 JSON 欄位的 per-device 位置 */
+    fun persistTo(raw: String, x: Int, y: Int, winDp: Int): String {
+        val device = DesktopScreenMetrics.deviceForPoint(x + winDp / 2, y + winDp / 2)
+        val map = read(raw).toMutableMap()
+        if (device.isNotBlank()) map[device] = "$x,$y"
+        return NOTIF_GSON.toJson(map)
     }
 
     /** 拖曳結束寫回所在螢幕記錄（同時更新舊欄位供降版相容） */

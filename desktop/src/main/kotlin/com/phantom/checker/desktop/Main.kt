@@ -223,6 +223,13 @@ fun main(args: Array<String>) {
                             DesktopSettingsStore.update { it.copy(floatingAssistantEnabled = !it.floatingAssistantEnabled) }
                         }
                     )
+                    // 5b. #615 Desktop Widget Card Toggle
+                    Item(
+                        text = DesktopStrings.trayWidgetCard(settings.desktopWidgetCardEnabled),
+                        onClick = {
+                            DesktopSettingsStore.update { it.copy(desktopWidgetCardEnabled = !it.desktopWidgetCardEnabled) }
+                        }
+                    )
                     Separator()
                     // 6. #520 Quick Go Submenu
                     Menu(DesktopStrings.trayQuickGo) {
@@ -292,6 +299,9 @@ fun main(args: Array<String>) {
             },
             onOpenTab = { tabKey -> showAndFocusMainWindow(tabKey) }
         )
+
+        // #615 Desktop widget card (today's to-dos + latest unread + battery), off by default
+        DesktopWidgetCardWindow(settings = settings, server = server)
 
         Window(
             visible = isWindowVisible,
