@@ -29,6 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -319,6 +320,23 @@ fun MessageDetailScreen(
                         imageVector = Icons.Default.Star,
                         contentDescription = resCtx.getString(R.string.common_star),
                         tint = if (msg.isStarred) MaterialTheme.colorScheme.warning else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = {
+                    scope.launch {
+                        // #631 MessageDetail 引用至 AI：走同一 QuoteItemFactory + PendingQuoteInbox
+                        val items = com.phantom.checker.util.QuoteItemFactory.fromMessages(appCtx, listOf(msg))
+                        if (items.isEmpty()) {
+                            snackbarHostState.showSnackbar(resCtx.getString(R.string.quote_own_message_unsupported))
+                        } else {
+                            com.phantom.checker.util.PendingQuoteInbox.sendToAssistant(resCtx, items)
+                        }
+                    }
+                }) {
+                    Icon(
+                        imageVector = Icons.Default.Share,
+                        contentDescription = resCtx.getString(R.string.quote_to_ai),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 IconButton(onClick = {

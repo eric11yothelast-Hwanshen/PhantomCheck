@@ -395,6 +395,13 @@ interface MessageDao {
     )
     suspend fun latestUnreadOrRecentScam(): MessageEntity?
 
+    /**
+     * #631 App 群組選單「引用最新一則」：取該 App（含所有會話）最新一則非自己發出的訊息。
+     * isOwn=1 一律排除，與引用鐵律一致。
+     */
+    @Query("SELECT * FROM messages WHERE packageName = :packageName AND isOwn = 0 ORDER BY timestamp DESC LIMIT 1")
+    suspend fun latestIncomingByApp(packageName: String): MessageEntity?
+
     /** R1 (#545) / R6: 依游標遞增撈取新訊息（WHERE id > :cursor ORDER BY id ASC LIMIT 50，供 DesktopLinkClient） */
     @Query("SELECT * FROM messages WHERE id > :cursor ORDER BY id ASC LIMIT :limit")
     suspend fun afterIdCursor(cursor: Long, limit: Int = 50): List<MessageEntity>

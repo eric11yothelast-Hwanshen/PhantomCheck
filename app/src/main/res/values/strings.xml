@@ -3317,6 +3317,10 @@
     <string name="quote_chips_label">%1$d quoted message(s)</string>
     <string name="quote_remove">Remove quote</string>
     <string name="quote_limit_reached">Up to %1$d quoted messages</string>
+    <string name="quote_latest_to_ai">Quote latest to AI</string>
+    <string name="quote_latest_none">%1$s has no message to quote yet</string>
+    <string name="quote_own_message_unsupported">Messages you sent can\'t be quoted</string>
+    <string name="quote_stack_long_press_hint">Long-press a card to quote it to AI</string>
     <string name="chat_stop_generating">Stop</string>
     <string name="relationship_back">Back</string>
     <string name="relationship_summary_title">Relationship Summary (AI)</string>

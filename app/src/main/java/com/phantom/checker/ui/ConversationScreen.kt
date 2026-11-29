@@ -288,6 +288,26 @@ fun ConversationScreen(
         selectedMessageIds = emptySet()
     }
 
+    // #631 引用至 AI：長按 sheet 與多選批次列共用同一條資料流（QuoteItemFactory → PendingQuoteInbox → MainActivity ASSISTANT）
+    val quoteSelectionsToAi: (Collection<Long>) -> Unit = quoteSel@{ ids ->
+        val picked = messages.filter { it.id in ids && !it.isOwn }
+        if (picked.isEmpty()) {
+            scope.launch { snackbarHostState.showSnackbar(resCtx.getString(R.string.quote_own_message_unsupported)) }
+            return@quoteSel
+        }
+        scope.launch {
+            val items = com.phantom.checker.util.QuoteItemFactory.fromMessages(appCtx, picked)
+            if (items.isEmpty()) {
+                snackbarHostState.showSnackbar(resCtx.getString(R.string.quote_own_message_unsupported))
+                return@launch
+            }
+            com.phantom.checker.util.PendingQuoteInbox.sendToAssistant(ctx, items)
+            isMultiSelectMode = false
+            selectedMessageIds = emptySet()
+            sheetMessage = null
+        }
+    }
+
     val shouldLoadOlder by remember {
         androidx.compose.runtime.derivedStateOf {
             listState.firstVisibleItemIndex <= 3
@@ -637,6 +657,15 @@ fun ConversationScreen(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
+                // #631 ConversationScreen 長按選單：引用至 AI（自己送出的訊息不可引用）
+                if (!msg.isOwn) {
+                    OutlinedButton(
+                        onClick = { quoteSelectionsToAi(listOf(msg.id)) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(resCtx.getString(R.string.quote_to_ai))
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -924,6 +953,11 @@ fun ConversationScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        FlowRow(
+                            modifier = Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                         TextButton(
                             enabled = selectedMessageIds.isNotEmpty(),
                             onClick = {
@@ -966,6 +1000,11 @@ fun ConversationScreen(
                                 selectedMessageIds = emptySet()
                             }
                         ) { Text(stringResource(R.string.common_cancel)) }
+                        TextButton(
+                            enabled = selectedMessageIds.isNotEmpty(),
+                            onClick = { quoteSelectionsToAi(selectedMessageIds) }
+                        ) { Text(stringResource(R.string.quote_to_ai)) }
+                        }
                     }
                 }
             } else {

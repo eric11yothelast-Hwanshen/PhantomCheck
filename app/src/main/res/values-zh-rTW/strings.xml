@@ -3317,6 +3317,10 @@
     <string name="quote_chips_label">已引用 %1$d 則訊息</string>
     <string name="quote_remove">移除引用</string>
     <string name="quote_limit_reached">引用上限為 %1$d 則</string>
+    <string name="quote_latest_to_ai">引用最新一則至 AI</string>
+    <string name="quote_latest_none">%1$s 目前沒有可引用的訊息</string>
+    <string name="quote_own_message_unsupported">自己送出的訊息無法引用</string>
+    <string name="quote_stack_long_press_hint">長按卡片即可引用至 AI</string>
     <string name="chat_stop_generating">中斷</string>
     <string name="relationship_back">返回</string>
     <string name="relationship_summary_title">關係摘要（AI）</string>

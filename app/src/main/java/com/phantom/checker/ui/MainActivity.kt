@@ -534,26 +534,14 @@ private fun PhantomCheckApp(
         val limited = unique.take(com.phantom.checker.shared.QuotePromptTemplate.MAX_QUOTES)
         val dropped = unique.size - limited.size
         scope.launch {
-            val items = withContext(Dispatchers.IO) {
-                val db = AppDatabaseHolder.db(appCtx)
-                val fmt = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault())
-                val byId = db.messageDao().byIds(limited).associateBy { it.id }
-                limited.mapNotNull { id -> byId[id] }.map { m ->
-                    val tags = runCatching { db.tagDao().tagsForMessage(m.id).map { it.name }.take(4) }
-                        .getOrDefault(emptyList())
-                    com.phantom.checker.shared.QuotePromptItem(
-                        messageId = m.id,
-                        appLabel = m.appLabel.ifBlank { m.packageName },
-                        sender = m.sender,
-                        timeText = runCatching { fmt.format(java.util.Date(m.timestamp)) }.getOrDefault(""),
-                        content = m.content,
-                        riskLabel = m.riskLabel,
-                        riskScore = m.riskScore,
-                        tags = tags
-                    )
-                }
+            // #631 引用資料流唯一工廠（集中過濾 isOwn=1、復用既有 QuotePromptItem 格式）
+            val items = com.phantom.checker.util.QuoteItemFactory.fromIds(appCtx, limited)
+            if (items.isEmpty()) {
+                snackbarHostState.showSnackbar(resCtx.getString(R.string.quote_own_message_unsupported))
+                return@launch
             }
-            if (items.isEmpty()) return@launch
+            // 同步寫入持久化佇列，旋轉／程序重建後仍可恢復
+            com.phantom.checker.util.PendingQuoteInbox.offer(appCtx, items)
             pendingQuotes = items
             isMultiSelectMode = false
             selectedMessageIds = emptySet()
@@ -701,6 +689,12 @@ private fun PhantomCheckApp(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                // #631 跨 Activity 引用：其他 Activity 寫入 PendingQuoteInbox 後回到本頁時取出
+                val incomingQuotes = com.phantom.checker.util.PendingQuoteInbox.peek(appCtx)
+                if (incomingQuotes.isNotEmpty()) {
+                    pendingQuotes = incomingQuotes.take(com.phantom.checker.shared.QuotePromptTemplate.MAX_QUOTES)
+                    selectedTab = MainTab.ASSISTANT
+                }
                 isListenerEnabled = isNotificationListenerEnabled(appCtx)
                 hasPostNotifications = isPostNotificationsGranted(appCtx)
                 isBatteryWhitelistOk = isBatteryOptimizationIgnored(appCtx)
@@ -1108,6 +1102,26 @@ private fun PhantomCheckApp(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.main_s_47bfac, target.appLabel))
+                    // #631 App 群組選單：引用該 App 最新一則（isOwn=0）訊息至 AI
+                    OutlinedButton(
+                        onClick = {
+                            val pkg = target.packageName
+                            actionTargetApp = null
+                            scope.launch {
+                                val latest = withContext(Dispatchers.IO) {
+                                    AppDatabaseHolder.db(appCtx).messageDao().latestIncomingByApp(pkg)
+                                }
+                                if (latest == null) {
+                                    snackbarHostState.showSnackbar(resCtx.getString(R.string.quote_latest_none, target.appLabel))
+                                } else {
+                                    quoteMessageIdsToAi(listOf(latest.id))
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(stringResource(R.string.quote_latest_to_ai))
+                    }
                     OutlinedButton(
                         onClick = {
                             deleteAppConfirm = target
@@ -2354,7 +2368,10 @@ private fun PhantomCheckApp(
                                 requestedBriefingMsgId = requestedBriefingMsgId,
                                 onConsumedBriefingMsgId = onConsumedBriefingMsgId,
                                 initialQuotes = pendingQuotes,
-                                onConsumedInitialQuotes = { pendingQuotes = emptyList() }
+                                onConsumedInitialQuotes = {
+                                    pendingQuotes = emptyList()
+                                    com.phantom.checker.util.PendingQuoteInbox.clear(appCtx)
+                                }
                             )
                         }
                     }
@@ -2485,6 +2502,10 @@ private fun PhantomCheckApp(
             isLoadingMessages = isLoading,
             onOpenMessageDetail = { messageId ->
                 ctx.startActivity(MessageDetailActivity.createIntent(ctx, messageId))
+            },
+            onQuoteMessage = { msg ->
+                // #631 全域搜尋引用至 AI（同一資料流；自己送出的訊息不引用）
+                quoteMessagesToAi(listOf(msg))
             },
             onOpenSettings = { settingId, legacyCardKey ->
                 ctx.startActivity(

@@ -1,6 +1,7 @@
 package com.phantom.checker.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -94,6 +95,7 @@ internal fun PhantomGlobalSearchOverlay(
     activeFilterKeywords: List<String>,
     isLoadingMessages: Boolean,
     onOpenMessageDetail: (Long) -> Unit,
+    onQuoteMessage: (MessageEntity) -> Unit,
     onOpenSettings: (settingId: String?, legacyCardKey: String?) -> Unit,
     onOpenPermissionHub: () -> Unit,
     onReplayTour: () -> Unit,
@@ -514,11 +516,21 @@ internal fun PhantomGlobalSearchOverlay(
                                 },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable {
-                                        UiLayoutPrefs.recordRecentSearch(appCtx, trimmedQuery)
-                                        onDismiss()
-                                        onOpenMessageDetail(msg.id)
-                                    },
+                                    .combinedClickable(
+                                        onClick = {
+                                            UiLayoutPrefs.recordRecentSearch(appCtx, trimmedQuery)
+                                            onDismiss()
+                                            onOpenMessageDetail(msg.id)
+                                        },
+                                        // #631 全域搜尋長按：引用至 AI
+                                        onLongClick = {
+                                            if (!msg.isOwn) {
+                                                UiLayoutPrefs.recordRecentSearch(appCtx, trimmedQuery)
+                                                onDismiss()
+                                                onQuoteMessage(msg)
+                                            }
+                                        }
+                                    ),
                             )
                         }
                     }
