@@ -523,6 +523,14 @@ object DesktopStrings {
     val noteUpdated get() = t("記事已更新", "Note updated")
     val noteDeleted get() = t("記事已刪除", "Note deleted")
     val chatQuoteLatest get() = t("引用最新通知", "Quote Latest Notification")
+    // #608 訊息引用至 AI 對話
+    val chatQuoteToAi get() = t("引用至 AI 對話", "Quote to AI")
+    val chatQuoteChipsTitle get() = t("引用訊息（最多 3 則）", "Quoted messages (max 3)")
+    val chatQuoteLimitReached get() = t("引用上限為 3 則", "Up to 3 quoted messages")
+    val chatQuoteAddedToast get() = t("已加入引用，請在 AI 助手輸入訊息", "Added to AI quotes")
+    val chatQuoteMissing get() = t("引用訊息已不存在", "Quoted message no longer exists")
+    val chatQuoteReplayTitle get() = t("引用訊息內容", "Quoted Message")
+    val chatQuoteClose get() = t("關閉", "Close")
     val quickPromptUnread get() = t("幫我整理所有未讀訊息重點", "Summarize all unread notifications")
 
     // #504 Cross-End Parity (Light Mode & Batch Multi-Select)

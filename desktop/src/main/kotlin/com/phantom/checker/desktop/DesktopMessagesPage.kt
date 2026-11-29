@@ -148,6 +148,8 @@ internal fun DesktopMessagesPage(
     onCopyMessageText: (String) -> Unit = {},
     onDeleteMessageLocally: (Long) -> Unit = {},
     onFeedback: (String) -> Unit = {},
+    /** #608 訊息卡「引用至 AI 對話」 */
+    onQuoteToAi: (MessageSummaryDto) -> Unit = {},
     sendOrNotify: suspend (String, Any) -> Boolean
 ) {
     val scope = rememberCoroutineScope()
@@ -1042,6 +1044,9 @@ internal fun DesktopMessagesPage(
                                                             onFeedback(DesktopStrings.messageCopiedToast)
                                                         }) {
                                                             Text(DesktopStrings.copyMessage, style = MaterialTheme.typography.labelSmall)
+                                                        }
+                                                        TextButton(onClick = { onQuoteToAi(item) }) {
+                                                            Text(DesktopStrings.chatQuoteToAi, style = MaterialTheme.typography.labelSmall)
                                                         }
                                                         TextButton(onClick = {
                                                             onDeleteMessageLocally(item.id)

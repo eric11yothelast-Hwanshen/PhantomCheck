@@ -3313,4 +3313,8 @@
     <string name="link_pair_success_celebration">Paired successfully!</string>
     <string name="link_pair_success_desc">Encrypted link established. Message sync can start.</string>
     <string name="link_pair_failure_title">Pairing failed</string>
+    <string name="quote_to_ai">Quote to AI</string>
+    <string name="quote_chips_label">%1$d quoted message(s)</string>
+    <string name="quote_remove">Remove quote</string>
+    <string name="quote_limit_reached">Up to %1$d quoted messages</string>
 </resources>

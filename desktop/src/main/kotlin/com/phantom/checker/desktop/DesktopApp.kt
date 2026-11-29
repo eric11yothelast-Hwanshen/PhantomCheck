@@ -1649,6 +1649,22 @@ fun DesktopApp(
                                                 if (selectedMsgId == id) selectedMsgId = selectedConv?.latestMessage?.id ?: -1L
                                             },
                                             onFeedback = { actionFeedback = it },
+                                            // #608 訊息卡「引用至 AI 對話」：帶入 chips 並跳轉主視窗 Chat 頁
+                                            onQuoteToAi = { msg ->
+                                                DesktopChatState.addPendingQuote(
+                                                    ChatContextItemDto(
+                                                        id = msg.id,
+                                                        appLabel = DesktopAppLabels.resolveLabel(msg.packageName, msg.appLabel),
+                                                        sender = msg.sender,
+                                                        time = msg.timestamp,
+                                                        snippet = QuotePromptTemplate.singleLine(msg.preview, QuotePromptTemplate.SNIPPET_MAX_CHARS),
+                                                        riskLabel = msg.riskLabel,
+                                                        tags = emptyList()
+                                                    )
+                                                )
+                                                activeTab = DesktopTab.CHAT
+                                                actionFeedback = DesktopStrings.chatQuoteAddedToast
+                                            },
                                             onRefreshMessages = {
                                                 messages = emptyList()
                                                 loadedPageOffset = 0

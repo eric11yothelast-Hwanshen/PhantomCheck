@@ -53,6 +53,7 @@ import com.phantom.checker.shared.MessageSummaryDto
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.collectAsState
 
 /**
  * #520 §7 commit 11：桌面 AI 助手頁響應式重編
@@ -87,6 +88,10 @@ internal fun DesktopChatPage(
     val motion = LocalDesktopMotion.current
     val useDrawer = windowClass == DesktopWindowClass.COMPACT || windowClass == DesktopWindowClass.MEDIUM
     var drawerOpen by remember(useDrawer) { mutableStateOf(false) }
+    // #608 引用 chips（與 orb mini chat 共用 DesktopChatState 單一真實來源）
+    val pendingQuotes by DesktopChatState.pendingQuotes.collectAsState()
+    val quoteContexts by DesktopChatState.quoteContexts.collectAsState()
+    val replayQuote by DesktopChatState.replayQuote.collectAsState()
 
     val renderSessionListCard: @Composable (Modifier) -> Unit = { cardMod ->
         GlassCard(modifier = cardMod, containerColor = if (useDrawer) tokens.popupBg else tokens.surface) {
@@ -254,6 +259,13 @@ internal fun DesktopChatPage(
                                 ) {
                                     if (isUser) {
                                         Text(b.content, style = chatTextStyle, color = tokens.textPrimary)
+                                        ChatBubbleQuoteChips(
+                                            ids = b.referencedMessageIds,
+                                            contexts = quoteContexts,
+                                            tokens = tokens,
+                                            accentColor = accentColor,
+                                            onOpen = { DesktopChatState.showQuoteReplay(it) }
+                                        )
                                     } else {
                                         ProvideTextStyle(chatTextStyle) {
                                             DesktopMarkdownText(markdown = b.content, accentColor = accentColor)
@@ -277,6 +289,13 @@ internal fun DesktopChatPage(
                         animationsEnabled = motion.allowInfiniteLoops && settings.animationsEnabled && isWindowVisible
                     )
                 }
+
+                ChatQuoteChipsRow(
+                    quotes = pendingQuotes,
+                    tokens = tokens,
+                    accentColor = accentColor,
+                    onRemove = { DesktopChatState.removePendingQuote(it) }
+                )
 
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
@@ -331,4 +350,6 @@ internal fun DesktopChatPage(
             renderChatMain(Modifier.weight(1f).fillMaxHeight())
         }
     }
+
+    ChatQuoteReplayDialog(item = replayQuote, onDismiss = { DesktopChatState.dismissQuoteReplay() })
 }

@@ -1293,10 +1293,27 @@ object DesktopLinkClient {
                 }
                 val msgs = if (sid > 0L) {
                     db.chatDao().messagesForSession(sid).takeLast(50).map {
-                        ChatBubbleDto(id = it.id, role = it.role, content = it.content, createdAt = it.createdAt)
+                        ChatBubbleDto(
+                            id = it.id,
+                            role = it.role,
+                            content = it.content,
+                            createdAt = it.createdAt,
+                            referencedMessageIds = parseReferencedMessageIds(it.referencedMessageIds)
+                        )
                     }
                 } else emptyList()
                 sendEnvelope(ws, LinkMsgType.CHAT_HISTORY_RES, env.reqId, ChatHistoryRes(sessionId = sid, messages = msgs))
+            }
+
+            // #608 桌面端點擊引用 chip → 拉取原文回放卡（不存在／已刪除的 id 誠實省略）
+            LinkMsgType.CHAT_CONTEXT_FETCH -> {
+                val req = runCatching { gson.fromJson(env.payloadJson, ChatContextFetchReq::class.java) }.getOrNull()
+                val ids = req?.ids.orEmpty()
+                    .mapNotNull { it.takeIf { id -> id > 0L } }
+                    .distinct()
+                    .take(QuotePromptTemplate.MAX_QUOTES)
+                val items = ids.mapNotNull { id -> buildQuoteContextItem(db, id) }
+                sendEnvelope(ws, LinkMsgType.CHAT_CONTEXT_FETCH_RES, env.reqId, ChatContextFetchRes(items = items))
             }
 
             LinkMsgType.CHAT_SEND -> {
@@ -1307,8 +1324,30 @@ object DesktopLinkClient {
                     sendEnvelope(ws, LinkMsgType.CHAT_REPLY, env.reqId, ChatReplyRes(ok = false, errorCode = LinkErrorCode.INVALID_REQUEST, errorMessage = "Empty message"))
                     return
                 }
-                DesktopLinkStore.recordAuditLog(appCtx, desktopId, LinkMsgType.CHAT_SEND, true, "len=${text.length}")
+                // #608 引用訊息：上限 3 則、不存在的 id 靜默略過並於回覆註記；無引用時行為與 v5.5.0 零差異。
+                val quoteIds = req.referencedMessageIds
+                    .mapNotNull { it.takeIf { id -> id > 0L } }
+                    .distinct()
+                    .take(QuotePromptTemplate.MAX_QUOTES)
+                DesktopLinkStore.recordAuditLog(
+                    appCtx, desktopId, LinkMsgType.CHAT_SEND, true,
+                    "len=${text.length},quotes=${quoteIds.size}"
+                )
                 scope.launch {
+                    val quoteItems = quoteIds.mapNotNull { id -> runCatching { buildQuotePromptItem(db, id) }.getOrNull() }
+                    val missingQuotes = quoteIds.size - quoteItems.size
+                    val aiMessage = QuotePromptTemplate.buildUserMessage(
+                        items = quoteItems,
+                        userText = text,
+                        tokenSaver = PhantomPrefs.isTokenSaverEnabled(appCtx),
+                        missingCount = missingQuotes
+                    )
+                    // #608 驗收自檢 log 佐證：僅記錄結構化欄位，不輸出引用內文
+                    android.util.Log.d(
+                        "PhantomQuote",
+                        "CHAT_SEND quotes=${quoteItems.size} ids=$quoteIds missing=$missingQuotes " +
+                            "tokenSaver=${PhantomPrefs.isTokenSaverEnabled(appCtx)} promptChars=${aiMessage.length}"
+                    )
                     // #598 B4 孤兒 session 修正：sessionId 無效或為 0 一律建立新會話（標題＝首則訊息前 20 字），
                     // 不得合入第一個既有會話；新建後即時推播 created。
                     val sid = if (req.sessionId > 0L && db.chatDao().sessionById(req.sessionId) != null) {
@@ -1320,7 +1359,14 @@ object DesktopLinkClient {
                         newId
                     }
                     val existing = db.chatDao().messagesForSession(sid).takeLast(12).map { ChatMessage(it.role, it.content) }
-                    db.chatDao().insertMessage(ChatMessageEntity(sessionId = sid, role = ChatMessageEntity.ROLE_USER, content = text))
+                    db.chatDao().insertMessage(
+                        ChatMessageEntity(
+                            sessionId = sid,
+                            role = ChatMessageEntity.ROLE_USER,
+                            content = text,
+                            referencedMessageIds = quoteIds.joinToString(",")
+                        )
+                    )
                     notifyChatChanged("activity", sid)
                     // #515 修正懸浮球與桌面端 AI 訊息計數失真：直接自手機 Room 注入精確統計與近 30 則淨化摘要
                     val calToday = java.util.Calendar.getInstance().apply {
@@ -1352,11 +1398,17 @@ object DesktopLinkClient {
                     val result = AiClient.chatAssistant(
                         systemPrompt = contextBlock,
                         history = existing,
-                        userMessage = text,
+                        userMessage = aiMessage,
                         context = appCtx
                     )
                     result.onSuccess { outcome ->
-                        val reply = outcome.replyText.trim()
+                        val replyRaw = outcome.replyText.trim()
+                        // #608 引用不存在時誠實於回覆註記（靜默略過，不中斷對話）
+                        val reply = if (missingQuotes > 0) {
+                            "$replyRaw\n\n（註：$missingQuotes 則引用訊息已不存在，已略過）"
+                        } else {
+                            replyRaw
+                        }
                         db.chatDao().insertMessage(ChatMessageEntity(sessionId = sid, role = ChatMessageEntity.ROLE_ASSISTANT, content = reply))
                         notifyChatChanged("activity", sid)
                         sendEnvelope(ws, LinkMsgType.CHAT_REPLY, env.reqId, ChatReplyRes(ok = true, sessionId = sid, role = "assistant", content = reply))
@@ -2189,6 +2241,50 @@ object DesktopLinkClient {
     }
 
     private val appLabelCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    // ---- #608 訊息引用至 AI 對話：引用解析與回放卡素材 ----
+
+    private fun parseReferencedMessageIds(raw: String): List<Long> =
+        raw.split(',')
+            .mapNotNull { it.trim().toLongOrNull() }
+            .filter { it > 0L }
+            .distinct()
+            .take(QuotePromptTemplate.MAX_QUOTES)
+
+    private fun quoteTimeText(timestampMs: Long): String =
+        runCatching {
+            java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault())
+                .format(java.util.Date(timestampMs))
+        }.getOrDefault("")
+
+    private suspend fun buildQuotePromptItem(db: com.phantom.checker.data.AppDatabase, id: Long): QuotePromptItem? {
+        val msg = db.messageDao().byId(id) ?: return null
+        val tags = runCatching { db.tagDao().tagsForMessage(id).map { it.name } }.getOrDefault(emptyList())
+        return QuotePromptItem(
+            messageId = msg.id,
+            appLabel = msg.appLabel.ifBlank { msg.packageName },
+            sender = msg.sender,
+            timeText = quoteTimeText(msg.timestamp),
+            content = msg.content,
+            riskLabel = msg.riskLabel,
+            riskScore = msg.riskScore,
+            tags = tags
+        )
+    }
+
+    private suspend fun buildQuoteContextItem(db: com.phantom.checker.data.AppDatabase, id: Long): ChatContextItemDto? {
+        val msg = db.messageDao().byId(id) ?: return null
+        val tags = runCatching { db.tagDao().tagsForMessage(id).map { it.name }.take(4) }.getOrDefault(emptyList())
+        return ChatContextItemDto(
+            id = msg.id,
+            appLabel = msg.appLabel.ifBlank { msg.packageName },
+            sender = msg.sender,
+            time = msg.timestamp,
+            snippet = QuotePromptTemplate.singleLine(msg.content, QuotePromptTemplate.SNIPPET_MAX_CHARS),
+            riskLabel = msg.riskLabel,
+            tags = tags
+        )
+    }
 
     private fun resolveAppDisplayLabel(appCtx: Context, packageName: String, dbLabel: String): String {
         val cleanDb = dbLabel.trim()

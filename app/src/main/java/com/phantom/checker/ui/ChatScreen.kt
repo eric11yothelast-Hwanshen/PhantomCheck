@@ -240,7 +240,9 @@ fun ChatAssistantTab(
     onRefresh: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     requestedBriefingMsgId: Long? = null,
-    onConsumedBriefingMsgId: () -> Unit = {}
+    onConsumedBriefingMsgId: () -> Unit = {},
+    initialQuotes: List<com.phantom.checker.shared.QuotePromptItem> = emptyList(),
+    onConsumedInitialQuotes: () -> Unit = {}
 ) {
     val resCtx = LocalContext.current
     val ctx = LocalContext.current
@@ -284,6 +286,21 @@ fun ChatAssistantTab(
     var showInputToolsMenu by remember { mutableStateOf(false) }
     var showQuickCommandsDialog by remember { mutableStateOf(false) }
     var pendingImageAttachment by remember { mutableStateOf<PendingImageAttachment?>(null) }
+    // #608 引用至 AI 對話 chips（訊息 id＋短摘要，可單獨移除；上限 MAX_QUOTES）
+    var pendingQuotes by remember {
+        mutableStateOf<List<com.phantom.checker.shared.QuotePromptItem>>(emptyList())
+    }
+    var lastSentQuotes by remember {
+        mutableStateOf<List<com.phantom.checker.shared.QuotePromptItem>>(emptyList())
+    }
+    LaunchedEffect(initialQuotes) {
+        if (initialQuotes.isNotEmpty()) {
+            pendingQuotes = initialQuotes
+                .distinctBy { it.messageId }
+                .take(com.phantom.checker.shared.QuotePromptTemplate.MAX_QUOTES)
+            onConsumedInitialQuotes()
+        }
+    }
     var pendingQuickCommandQueue by remember { mutableStateOf<List<PendingQuickCommandAddition>>(emptyList()) }
     var pendingRuleQueue by remember { mutableStateOf<List<PendingRuleInsertion>>(emptyList()) }
     var pendingTagRuleQueue by remember { mutableStateOf<List<PendingTagRuleInsertion>>(emptyList()) }
@@ -544,6 +561,13 @@ fun ChatAssistantTab(
         val attachedImage = if (!isRetry) pendingImageAttachment else null
         if ((rawTrimmed.isEmpty() && attachedImage == null) || isSending) return
         val query = rawTrimmed.ifBlank { resCtx.getString(R.string.chat_s_47f861) }
+        // #608 引用區塊以 QuotePromptTemplate 注入 user message 前綴（Token Saver 模式壓縮為單行摘要）
+        val attachedQuotes = if (isRetry) lastSentQuotes else pendingQuotes
+        val quoteBlock = com.phantom.checker.shared.QuotePromptTemplate.renderBlock(
+            items = attachedQuotes,
+            tokenSaver = tokenSaverEnabled
+        )
+        val aiUserMessage = if (quoteBlock.isBlank()) query else "$quoteBlock\n\n$query"
         val displayUserText = if (attachedImage != null) {
             if (rawTrimmed.isNotEmpty()) resCtx.getString(R.string.chat_s_19907c, rawTrimmed) else resCtx.getString(R.string.chat_s_08e22d)
         } else {
@@ -554,6 +578,8 @@ fun ChatAssistantTab(
         if (!isRetry) {
             inputText = ""
             pendingImageAttachment = null
+            lastSentQuotes = attachedQuotes
+            pendingQuotes = emptyList()
         }
 
         scope.launch {
@@ -581,7 +607,8 @@ fun ChatAssistantTab(
                     sessionId = sessionId,
                     role = ChatMessageEntity.ROLE_USER,
                     content = displayUserText,
-                    createdAt = System.currentTimeMillis()
+                    createdAt = System.currentTimeMillis(),
+                    referencedMessageIds = attachedQuotes.joinToString(",") { it.messageId.toString() }
                 )
                 withContext(Dispatchers.IO) {
                     db.chatDao().insertMessage(userEntity)
@@ -621,7 +648,7 @@ fun ChatAssistantTab(
                 val recent12 = history.takeLast(12)
                 val decision = AiClient.decideSearchNecessityAndRewrite(
                     context = appCtx,
-                    userQuery = query,
+                    userQuery = aiUserMessage,
                     ragSystemPrompt = ragBuild.prompt,
                     recentHistory = recent12,
                     purpose = com.phantom.checker.util.AiPurpose.CHAT
@@ -631,7 +658,7 @@ fun ChatAssistantTab(
                     val groundedRes = AiClient.runGroundedQuery(
                         context = appCtx,
                         systemPrompt = fusedSystemPrompt,
-                        userQuery = query,
+                        userQuery = aiUserMessage,
                         maxTokens = 480,
                         purpose = com.phantom.checker.util.AiPurpose.CHAT,
                         history = recent12,
@@ -677,7 +704,7 @@ fun ChatAssistantTab(
             val result = AiClient.chatAssistant(
                 systemPrompt = ragBuild.prompt,
                 history = history,
-                userMessage = query,
+                userMessage = aiUserMessage,
                 context = appCtx,
                 ragLimit = initialRagLimit,
                 imageDataUri = attachedImage?.dataUri,
@@ -5849,6 +5876,57 @@ fun ChatAssistantTab(
                         modifier = Modifier.size(48.dp)
                     ) {
                         Icon(Icons.Default.Close, contentDescription = resCtx.getString(R.string.chat_s_3e9b6f))
+                    }
+                }
+            }
+        }
+
+        // #608 引用 chips（訊息 id＋短摘要，可單獨移除）
+        if (pendingQuotes.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = resCtx.getString(R.string.quote_chips_label, pendingQuotes.size),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(4.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    pendingQuotes.forEach { q ->
+                        val label = buildString {
+                            if (q.appLabel.isNotBlank()) {
+                                append('[')
+                                append(q.appLabel)
+                                append("] ")
+                            }
+                            append(com.phantom.checker.shared.QuotePromptTemplate.singleLine(q.content, 24))
+                        }
+                        FilterChip(
+                            selected = false,
+                            onClick = {},
+                            label = {
+                                Text(
+                                    label,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            },
+                            trailingIcon = {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = resCtx.getString(R.string.quote_remove),
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clickable {
+                                            pendingQuotes = pendingQuotes.filterNot { it.messageId == q.messageId }
+                                        }
+                                )
+                            }
+                        )
                     }
                 }
             }

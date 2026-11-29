@@ -27,6 +27,8 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -521,6 +523,49 @@ private fun PhantomCheckApp(
     var isMultiSelectMode by remember { mutableStateOf(false) }
     var selectedMessageIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var showBatchDeleteConfirm by remember { mutableStateOf(false) }
+
+    // #608 引用至 AI 對話：跨分頁預填的引用 chips（送給 ChatAssistantTab 後即清空）
+    var pendingQuotes by remember { mutableStateOf<List<com.phantom.checker.shared.QuotePromptItem>>(emptyList()) }
+
+    // #608 引用至 AI 對話（單則長按 / 多選批次共用）：解析訊息與標籤 → 預填 chips → 跳轉 AI 助手分頁
+    val quoteMessageIdsToAi: (List<Long>) -> Unit = quoteIds@{ ids ->
+        val unique = ids.distinct().filter { it > 0L }
+        if (unique.isEmpty()) return@quoteIds
+        val limited = unique.take(com.phantom.checker.shared.QuotePromptTemplate.MAX_QUOTES)
+        val dropped = unique.size - limited.size
+        scope.launch {
+            val items = withContext(Dispatchers.IO) {
+                val db = AppDatabaseHolder.db(appCtx)
+                val fmt = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault())
+                val byId = db.messageDao().byIds(limited).associateBy { it.id }
+                limited.mapNotNull { id -> byId[id] }.map { m ->
+                    val tags = runCatching { db.tagDao().tagsForMessage(m.id).map { it.name }.take(4) }
+                        .getOrDefault(emptyList())
+                    com.phantom.checker.shared.QuotePromptItem(
+                        messageId = m.id,
+                        appLabel = m.appLabel.ifBlank { m.packageName },
+                        sender = m.sender,
+                        timeText = runCatching { fmt.format(java.util.Date(m.timestamp)) }.getOrDefault(""),
+                        content = m.content,
+                        riskLabel = m.riskLabel,
+                        riskScore = m.riskScore,
+                        tags = tags
+                    )
+                }
+            }
+            if (items.isEmpty()) return@launch
+            pendingQuotes = items
+            isMultiSelectMode = false
+            selectedMessageIds = emptySet()
+            selectedTab = MainTab.ASSISTANT
+            if (dropped > 0) {
+                snackbarHostState.showSnackbar(
+                    resCtx.getString(R.string.quote_limit_reached, com.phantom.checker.shared.QuotePromptTemplate.MAX_QUOTES)
+                )
+            }
+        }
+    }
+    val quoteMessagesToAi: (List<MessageEntity>) -> Unit = { msgs -> quoteMessageIdsToAi(msgs.map { it.id }) }
 
     // #511 跨 App 多選批次刪除狀態（唯一入口：長按 App 功能表）
     var isAppMultiSelectMode by remember { mutableStateOf(false) }
@@ -1445,6 +1490,16 @@ private fun PhantomCheckApp(
                     }
                 }
 
+                OutlinedButton(
+                    onClick = {
+                        messageSheetTarget = null
+                        quoteMessagesToAi(listOf(msg))
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(resCtx.getString(R.string.quote_to_ai))
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1667,10 +1722,17 @@ private fun PhantomCheckApp(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            TextButton(
+                                enabled = selectedMessageIds.isNotEmpty(),
+                                onClick = {
+                                    quoteMessageIdsToAi(selectedMessageIds.toList())
+                                }
+                            ) { Text(stringResource(R.string.quote_to_ai)) }
                             TextButton(
                                 enabled = selectedMessageIds.isNotEmpty(),
                                 onClick = {
@@ -2290,7 +2352,9 @@ private fun PhantomCheckApp(
                                     ctx.startActivity(Intent(ctx, SettingsActivity::class.java))
                                 },
                                 requestedBriefingMsgId = requestedBriefingMsgId,
-                                onConsumedBriefingMsgId = onConsumedBriefingMsgId
+                                onConsumedBriefingMsgId = onConsumedBriefingMsgId,
+                                initialQuotes = pendingQuotes,
+                                onConsumedInitialQuotes = { pendingQuotes = emptyList() }
                             )
                         }
                     }

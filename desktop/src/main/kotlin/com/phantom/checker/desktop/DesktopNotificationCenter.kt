@@ -966,6 +966,10 @@ fun DesktopFloatingAssistantWindow(
     val chatSessionId by DesktopChatState.sessionId.collectAsState()
     val chatSessions by DesktopChatState.sessions.collectAsState()
     val chatBubbles by DesktopChatState.bubbles.collectAsState()
+    // #608 引用至 AI 對話 chips 與回放卡
+    val pendingQuotes by DesktopChatState.pendingQuotes.collectAsState()
+    val quoteContexts by DesktopChatState.quoteContexts.collectAsState()
+    val replayQuote by DesktopChatState.replayQuote.collectAsState()
     // #599 會話抽屜與刪除二次確認（inline 雙擊確認，不新增 AlertDialog 依賴）
     var drawerOpen by remember { mutableStateOf(false) }
     var pendingDeleteChatId by remember { mutableLongStateOf(-1L) }
@@ -1477,6 +1481,14 @@ fun DesktopFloatingAssistantWindow(
                                             style = chatTextStyle,
                                             color = tokens.textPrimary
                                         )
+                                        ChatBubbleQuoteChips(
+                                            ids = b.referencedMessageIds,
+                                            contexts = quoteContexts,
+                                            tokens = tokens,
+                                            accentColor = accentColor,
+                                            onOpen = { DesktopChatState.showQuoteReplay(it) },
+                                            compact = true
+                                        )
                                     } else {
                                         ProvideTextStyle(chatTextStyle) {
                                             DesktopMarkdownText(markdown = b.content, textColor = tokens.textPrimary, accentColor = accentColor)
@@ -1509,6 +1521,13 @@ fun DesktopFloatingAssistantWindow(
                     }
                     }
 
+                    ChatQuoteChipsRow(
+                        quotes = pendingQuotes,
+                        tokens = tokens,
+                        accentColor = accentColor,
+                        onRemove = { DesktopChatState.removePendingQuote(it) },
+                        compact = true
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
                         OutlinedTextField(
                             value = chatInput,
@@ -1536,6 +1555,7 @@ fun DesktopFloatingAssistantWindow(
                             onClick = { sendOrQueueChat(chatInput) }
                         ) { Text(DesktopStrings.chatSend) }
                     }
+                    ChatQuoteReplayDialog(item = replayQuote, onDismiss = { DesktopChatState.dismissQuoteReplay() })
                 }
             } else if (radialOpen) {
                 // #515 / #550 Semi-circular 180-deg radial fan-out menu (DPI-aware IntOffset scaling)

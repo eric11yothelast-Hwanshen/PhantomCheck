@@ -62,6 +62,10 @@ object LinkMsgType {
     const val CHAT_HISTORY = "chat.history"
     const val CHAT_HISTORY_RES = "chat.history.res"
 
+    // #608 訊息引用至 AI 對話（additive，PROTOCOL_VERSION 仍為 2；舊版端對未知 type 以 when-default 忽略）
+    const val CHAT_CONTEXT_FETCH = "chat.context.fetch"
+    const val CHAT_CONTEXT_FETCH_RES = "chat.context.fetch.res"
+
     // M2 Write channels
     const val MESSAGES_MARK_READ = "messages.markRead"
     const val MESSAGES_MARK_READ_RES = "messages.markRead.res"
@@ -302,7 +306,12 @@ data class StatsSnapshotDto(
 
 data class ChatSendReq(
     val text: String = "",
-    val sessionId: Long = 0L
+    val sessionId: Long = 0L,
+    /**
+     * #608 引用訊息 id（最多 [QuotePromptTemplate.MAX_QUOTES] 則）。
+     * 預設空；桌面端序列化時空清單省略欄位，舊版手機端視同未帶引用（零行為差異）。
+     */
+    val referencedMessageIds: List<Long> = emptyList()
 )
 
 data class ChatReplyRes(
@@ -322,12 +331,34 @@ data class ChatBubbleDto(
     val id: Long = 0L,
     val role: String = "",
     val content: String = "",
-    val createdAt: Long = 0L
+    val createdAt: Long = 0L,
+    /** #608 氣泡回放帶引用 id（無引用時為空清單；舊版桌面端忽略本欄位） */
+    val referencedMessageIds: List<Long> = emptyList()
 )
 
 data class ChatHistoryRes(
     val sessionId: Long = 0L,
     val messages: List<ChatBubbleDto> = emptyList()
+)
+
+/** #608 桌面端要求拉取引用訊息內容（回放卡） */
+data class ChatContextFetchReq(
+    val ids: List<Long> = emptyList()
+)
+
+/** #608 引用訊息回放卡內容（snippet 已截斷 ≤120 字；不存在／已刪除的 id 誠實省略） */
+data class ChatContextItemDto(
+    val id: Long = 0L,
+    val appLabel: String = "",
+    val sender: String = "",
+    val time: Long = 0L,
+    val snippet: String = "",
+    val riskLabel: String = "safe",
+    val tags: List<String> = emptyList()
+)
+
+data class ChatContextFetchRes(
+    val items: List<ChatContextItemDto> = emptyList()
 )
 
 data class TodoItemDto(

@@ -207,7 +207,9 @@ data class ChatMessageEntity(
     val role: String,
     val content: String,
     val createdAt: Long = System.currentTimeMillis(),
-    val thinkingContent: String? = null
+    val thinkingContent: String? = null,
+    /** #608 引用訊息 id（逗號分隔；空字串＝無引用，供氣泡回放 chips 使用） */
+    @ColumnInfo(defaultValue = "") val referencedMessageIds: String = ""
 ) {
     companion object {
         const val ROLE_USER = "user"
@@ -2176,7 +2178,7 @@ interface GroupReportDao {
         GroupReportTargetEntity::class,
         GroupReportEntity::class
     ],
-    version = 24,
+    version = 25,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -2726,6 +2728,13 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL(
                     "CREATE INDEX IF NOT EXISTS `index_group_reports_createdAt` ON `group_reports` (`createdAt`)"
                 )
+            }
+        }
+
+        /** #608 訊息引用至 AI 對話非破壞性遷移 24→25：chat_messages 新增 referencedMessageIds（空字串＝無引用） */
+        val MIGRATION_24_25 = object : Migration(24, 25) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `chat_messages` ADD COLUMN `referencedMessageIds` TEXT NOT NULL DEFAULT ''")
             }
         }
     }

@@ -2,6 +2,9 @@ package com.phantom.checker.desktop
 
 import com.google.gson.Gson
 import com.phantom.checker.shared.ChatBubbleDto
+import com.phantom.checker.shared.ChatContextFetchReq
+import com.phantom.checker.shared.ChatContextFetchRes
+import com.phantom.checker.shared.ChatContextItemDto
 import com.phantom.checker.shared.ChatHistoryReq
 import com.phantom.checker.shared.ChatHistoryRes
 import com.phantom.checker.shared.ChatReplyRes
@@ -14,6 +17,7 @@ import com.phantom.checker.shared.ChatSessionsChangedPush
 import com.phantom.checker.shared.ChatSessionsListRes
 import com.phantom.checker.shared.LinkEnvelope
 import com.phantom.checker.shared.LinkMsgType
+import com.phantom.checker.shared.QuotePromptTemplate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -52,6 +56,18 @@ object DesktopChatState {
     /** 一次性錯誤回饋（送出失敗／逾時／手機端錯誤碼），由 UI 消費後呼叫 [clearFeedback] */
     private val _lastErrorFeedback = MutableStateFlow<String?>(null)
     val lastErrorFeedback: StateFlow<String?> = _lastErrorFeedback.asStateFlow()
+
+    // ---- #608 引用至 AI 對話（主視窗 Chat 頁與 orb mini chat 共用） ----
+    private val _pendingQuotes = MutableStateFlow<List<ChatContextItemDto>>(emptyList())
+    val pendingQuotes: StateFlow<List<ChatContextItemDto>> = _pendingQuotes.asStateFlow()
+
+    private val _quoteContexts = MutableStateFlow<Map<Long, ChatContextItemDto>>(emptyMap())
+    val quoteContexts: StateFlow<Map<Long, ChatContextItemDto>> = _quoteContexts.asStateFlow()
+
+    private val _replayQuote = MutableStateFlow<ChatContextItemDto?>(null)
+    val replayQuote: StateFlow<ChatContextItemDto?> = _replayQuote.asStateFlow()
+
+    private var pendingReplayId: Long? = null
 
     private var appScope: CoroutineScope? = null
     private var server: DesktopLinkServer? = null
@@ -92,6 +108,7 @@ object DesktopChatState {
         _sessionId.value = id
         _bubbles.value = emptyList()
         _sending.value = false
+        _pendingQuotes.value = emptyList()
         requestHistory(id)
     }
 
@@ -103,6 +120,7 @@ object DesktopChatState {
         _bubbles.value = emptyList()
         _sending.value = false
         _lastErrorFeedback.value = null
+        _pendingQuotes.value = emptyList()
         pendingNewSession = true
     }
 
@@ -117,10 +135,15 @@ object DesktopChatState {
         if (text.isBlank() || _sending.value) return false
         val link = server ?: return false
         val targetId = _sessionId.value
+        val quoteIds = _pendingQuotes.value
+            .map { it.id }
+            .filter { it > 0L }
+            .distinct()
+            .take(QuotePromptTemplate.MAX_QUOTES)
         val ok = link.sendCommand(
             LinkMsgType.CHAT_SEND,
             UUID.randomUUID().toString(),
-            ChatSendReq(text = text, sessionId = targetId)
+            ChatSendReq(text = text, sessionId = targetId, referencedMessageIds = quoteIds)
         )
         if (!ok) {
             appendBubble(assistantErrorBubble(DesktopStrings.commandNotSentDisconnected))
@@ -129,7 +152,8 @@ object DesktopChatState {
         }
         _sending.value = true
         val now = System.currentTimeMillis()
-        appendBubble(ChatBubbleDto(now, "user", text, now))
+        appendBubble(ChatBubbleDto(now, "user", text, now, referencedMessageIds = quoteIds))
+        _pendingQuotes.value = emptyList()
         timeoutJob?.cancel()
         timeoutJob = appScope?.launch {
             delay(REPLY_TIMEOUT_MS)
@@ -139,6 +163,52 @@ object DesktopChatState {
             }
         }
         return true
+    }
+
+    // ---- #608 引用 chips 操作 ----
+
+    /** 加入一則引用（重複視為已存在；上限 MAX_QUOTES，超出以提示回饋） */
+    fun addPendingQuote(item: ChatContextItemDto) {
+        if (item.id <= 0L) return
+        val current = _pendingQuotes.value
+        if (current.any { it.id == item.id }) return
+        if (current.size >= QuotePromptTemplate.MAX_QUOTES) {
+            _lastErrorFeedback.value = DesktopStrings.chatQuoteLimitReached
+            return
+        }
+        _pendingQuotes.value = current + item
+        _quoteContexts.value = _quoteContexts.value + (item.id to item)
+    }
+
+    fun removePendingQuote(id: Long) {
+        _pendingQuotes.value = _pendingQuotes.value.filterNot { it.id == id }
+    }
+
+    fun clearPendingQuotes() {
+        _pendingQuotes.value = emptyList()
+    }
+
+    /** 點擊氣泡引用 chip：已有快取直接開回放卡，否則經 CHAT_CONTEXT_FETCH 拉取 */
+    fun showQuoteReplay(id: Long) {
+        if (id <= 0L) return
+        _quoteContexts.value[id]?.let {
+            _replayQuote.value = it
+            return
+        }
+        pendingReplayId = id
+        val link = server ?: return
+        val scope = appScope ?: return
+        scope.launch {
+            link.sendCommand(
+                LinkMsgType.CHAT_CONTEXT_FETCH,
+                UUID.randomUUID().toString(),
+                ChatContextFetchReq(ids = listOf(id))
+            )
+        }
+    }
+
+    fun dismissQuoteReplay() {
+        _replayQuote.value = null
     }
 
     /** 斷線或 ERROR/TIMEOUT 時結束送出中狀態（保留既有逾時錯誤提示行為） */
@@ -224,6 +294,29 @@ object DesktopChatState {
                 if (push.sessionId > 0L && push.sessionId == _sessionId.value) {
                     requestHistory(push.sessionId)
                 }
+            }
+
+            // #608 引用回放卡內容：補快取，若為使用者當下點擊的 chip 則直接開啟回放卡
+            LinkMsgType.CHAT_CONTEXT_FETCH_RES -> {
+                val res = runCatching { gson.fromJson(env.payloadJson, ChatContextFetchRes::class.java) }.getOrNull() ?: return
+                if (res.items.isNotEmpty()) {
+                    _quoteContexts.value = _quoteContexts.value + res.items.associateBy { it.id }
+                }
+                val wanted = pendingReplayId
+                if (wanted != null) {
+                    pendingReplayId = null
+                    val item = res.items.firstOrNull { it.id == wanted } ?: _quoteContexts.value[wanted]
+                    if (item != null) {
+                        _replayQuote.value = item
+                    } else {
+                        _lastErrorFeedback.value = DesktopStrings.chatQuoteMissing
+                    }
+                }
+            }
+
+            LinkMsgType.ERROR -> {
+                // 拉取超時等錯誤：結束回放等待，避免 chip 永久無反應
+                pendingReplayId = null
             }
         }
     }

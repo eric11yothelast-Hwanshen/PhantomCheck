@@ -3313,4 +3313,8 @@
     <string name="link_pair_success_celebration">配對成功！</string>
     <string name="link_pair_success_desc">已建立加密連線，可以開始同步訊息。</string>
     <string name="link_pair_failure_title">配對失敗</string>
+    <string name="quote_to_ai">引用至 AI 對話</string>
+    <string name="quote_chips_label">已引用 %1$d 則訊息</string>
+    <string name="quote_remove">移除引用</string>
+    <string name="quote_limit_reached">引用上限為 %1$d 則</string>
 </resources>

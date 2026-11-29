@@ -1,6 +1,7 @@
 package com.phantom.checker.desktop
 
 import com.google.gson.Gson
+import com.google.gson.GsonBuilder
 import com.google.gson.reflect.TypeToken
 import com.phantom.checker.shared.*
 import io.ktor.server.application.install
@@ -106,7 +107,9 @@ class DesktopLinkServer(
     private val mdns: DesktopMdnsBroadcaster = DesktopMdnsBroadcaster()
 ) {
 
-    private val gson = Gson()
+    private val gson: Gson = GsonBuilder()
+        .registerTypeAdapter(ChatSendReq::class.java, ChatSendReqJsonAdapter)
+        .create()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val secureRandom = SecureRandom()
 
