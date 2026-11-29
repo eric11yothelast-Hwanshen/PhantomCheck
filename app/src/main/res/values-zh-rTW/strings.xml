@@ -3395,6 +3395,8 @@
     <string name="schedule_anchor_weekday">每週星期</string>
     <string name="schedule_anchor_monthday">每月幾號（1-31）</string>
     <string name="chat_token_estimate">約 %1$d tokens</string>
+    <string name="settings_advanced_expand">進階選項</string>
+    <string name="settings_advanced_collapse">收合進階選項</string>
     <string name="settings_health_title">健康度檢查</string>
     <string name="settings_health_listener">通知存取</string>
     <string name="settings_health_shizuku">Shizuku</string>

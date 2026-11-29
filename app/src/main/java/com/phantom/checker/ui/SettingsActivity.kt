@@ -6306,6 +6306,26 @@ private fun AboutSettingsCard(
                 chatTimestampOn = PhantomPrefs.isChatTimestampEnabled(appCtx)
             }
         }
+        // #643 次要微調參數收進二級摺疊抽屜（預設收合，鍵值與行為不變）
+        var advancedDrawerOpen by remember { mutableStateOf(false) }
+        Spacer(Modifier.height(6.dp))
+        TextButton(
+            onClick = { advancedDrawerOpen = !advancedDrawerOpen },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = stringResource(
+                    if (advancedDrawerOpen) R.string.settings_advanced_collapse else R.string.settings_advanced_expand
+                ),
+                style = MaterialTheme.typography.labelMedium
+            )
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = advancedDrawerOpen,
+            enter = com.phantom.checker.ui.components.PhantomMotion.ExpandEnter,
+            exit = com.phantom.checker.ui.components.PhantomMotion.ExpandExit
+        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Spacer(Modifier.height(6.dp))
         Text(
             text = stringResource(R.string.settings_s_6f24ce),
@@ -6328,7 +6348,6 @@ private fun AboutSettingsCard(
                 )
             }
         }
-        Spacer(Modifier.height(6.dp))
         SettingSwitchRow(
             title = stringResource(R.string.settings_s_6c69bc),
             subtitle = stringResource(R.string.settings_s_2a74bc),
@@ -6339,6 +6358,8 @@ private fun AboutSettingsCard(
                 PhantomSettingsBus.notifyChanged()
             }
         )
+        }
+        }
         Spacer(Modifier.height(8.dp))
         OutlinedButton(
             onClick = {

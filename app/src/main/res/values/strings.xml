@@ -3395,6 +3395,8 @@
     <string name="schedule_anchor_weekday">Weekday</string>
     <string name="schedule_anchor_monthday">Day of month</string>
     <string name="chat_token_estimate">~%1$d tokens</string>
+    <string name="settings_advanced_expand">Advanced options</string>
+    <string name="settings_advanced_collapse">Hide advanced options</string>
     <string name="settings_health_title">Health check</string>
     <string name="settings_health_listener">Notification access</string>
     <string name="settings_health_shizuku">Shizuku</string>
