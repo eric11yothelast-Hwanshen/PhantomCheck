@@ -3335,4 +3335,11 @@
     <string name="relationship_entry_todo_done">To-do (done)</string>
     <string name="relationship_entry_memory">AI memory</string>
     <string name="relationship_view">View relationship</string>
+    <string name="scam_trend_title">Weekly scam trends</string>
+    <string name="scam_trend_keywords">Top risky phrases</string>
+    <string name="scam_trend_high_risk">High-risk messages this week: %1$d</string>
+    <string name="scam_trend_apps">Top apps involved</string>
+    <string name="scam_trend_empty">No risky messages this week</string>
+    <string name="scam_trend_legend_medium">Suspicious</string>
+    <string name="scam_trend_legend_high">Scam</string>
 </resources>

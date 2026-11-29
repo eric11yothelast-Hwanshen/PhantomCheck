@@ -120,6 +120,8 @@ fun ScamCenterScreen(onBack: () -> Unit) {
     var refreshTrigger by remember { mutableIntStateOf(0) }
     var selectedMessage by remember { mutableStateOf<MessageEntity?>(null) }
     var intelResults by remember { mutableStateOf(mapOf<Long, IntelResultEntity>()) }
+    // #614 本週詐騙趨勢（全本機統計）
+    var trendReport by remember { mutableStateOf<com.phantom.checker.util.ScamTrendReport?>(null) }
 
     val lifecycleOwner = ctx as? LifecycleOwner
     DisposableEffect(lifecycleOwner) {
@@ -174,6 +176,13 @@ fun ScamCenterScreen(onBack: () -> Unit) {
         monthScamCount = snapshot.monthScamCount
         warningCount = snapshot.warningCount
         top3RiskyApps = snapshot.top3RiskyApps
+        trendReport = withContext(Dispatchers.IO) {
+            val db = AppDatabaseHolder.db(appCtx)
+            com.phantom.checker.util.ScamTrendAnalyzer.build(
+                messages = db.messageDao().riskyBetween(weekAgo, now, limit = 2000),
+                nowMs = now
+            )
+        }
         isLoading = false
     }
 
@@ -301,6 +310,12 @@ fun ScamCenterScreen(onBack: () -> Unit) {
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        item(key = "scam_trend") {
+                            ScamTrendSection(
+                                report = trendReport,
+                                glassState = glassState
+                            )
+                        }
                         itemsIndexed(scamMessages, key = { _, it -> it.id }) { idx, msg ->
                             Box(modifier = Modifier.animateItem().phantomEnter(idx, key = msg.id)) {
                                 ScamMessageCard(
@@ -327,6 +342,127 @@ fun ScamCenterScreen(onBack: () -> Unit) {
                 refreshTrigger++
             }
         )
+    }
+}
+
+@Composable
+private fun ScamTrendSection(
+    report: com.phantom.checker.util.ScamTrendReport?,
+    glassState: HazeState
+) {
+    PhantomGlassCard(
+        glassState = glassState,
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 16.dp,
+        contentPadding = 14.dp
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = stringResource(R.string.scam_trend_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            val r = report
+            if (r == null || r.isEmpty) {
+                Text(
+                    text = stringResource(R.string.scam_trend_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                return@Column
+            }
+
+            // 7 日趨勢折線（沿用既有 Canvas 折線樣式）
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    stringResource(R.string.scam_trend_legend_medium),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.warning
+                )
+                Text(
+                    stringResource(R.string.scam_trend_legend_high),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+            ScamTrendLineChart(
+                days = r.days,
+                modifier = Modifier.fillMaxWidth().height(96.dp)
+            )
+
+            Text(
+                text = stringResource(R.string.scam_trend_high_risk, r.highRiskCount),
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium
+            )
+
+            if (r.topApps.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.scam_trend_apps),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                r.topApps.forEach { app ->
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(app.appLabel, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                        Text("${app.count}", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+
+            Text(
+                text = stringResource(R.string.scam_trend_keywords),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            r.topKeywords.take(10).forEachIndexed { index, kw ->
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("${index + 1}. ${kw.keyword}", style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                    Text("${kw.count}", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScamTrendLineChart(
+    days: List<com.phantom.checker.util.ScamTrendDay>,
+    modifier: Modifier = Modifier
+) {
+    if (days.isEmpty()) return
+    val mediumColor = MaterialTheme.colorScheme.warning
+    val highColor = MaterialTheme.colorScheme.error
+    val maxValue = remember(days) {
+        days.maxOf { maxOf(it.medium, it.high) }.coerceAtLeast(1)
+    }
+    Column(modifier = modifier) {
+        androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxWidth().weight(1f)) {
+            val stepX = if (days.size > 1) size.width / (days.size - 1) else 0f
+            fun point(index: Int, value: Int) = androidx.compose.ui.geometry.Offset(
+                x = index * stepX,
+                y = size.height - (value.toFloat() / maxValue) * size.height
+            )
+            days.zipWithNext().forEachIndexed { index, _ ->
+                drawLine(
+                    color = mediumColor,
+                    start = point(index, days[index].medium),
+                    end = point(index + 1, days[index + 1].medium),
+                    strokeWidth = 2.5f
+                )
+                drawLine(
+                    color = highColor,
+                    start = point(index, days[index].high),
+                    end = point(index + 1, days[index + 1].high),
+                    strokeWidth = 2.5f
+                )
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            days.forEach {
+                Text(it.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }
 

@@ -3335,4 +3335,11 @@
     <string name="relationship_entry_todo_done">待辦（已完成）</string>
     <string name="relationship_entry_memory">AI 記憶</string>
     <string name="relationship_view">查看關係</string>
+    <string name="scam_trend_title">本週詐騙趨勢</string>
+    <string name="scam_trend_keywords">高風險話術 Top 10</string>
+    <string name="scam_trend_high_risk">本週高風險訊息：%1$d 則</string>
+    <string name="scam_trend_apps">涉及 App Top 5</string>
+    <string name="scam_trend_empty">本週尚無風險訊息</string>
+    <string name="scam_trend_legend_medium">可疑</string>
+    <string name="scam_trend_legend_high">詐騙</string>
 </resources>
