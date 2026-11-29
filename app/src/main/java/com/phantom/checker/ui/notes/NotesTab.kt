@@ -8,6 +8,8 @@ import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
@@ -83,6 +85,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -193,6 +196,8 @@ internal fun NoteCardItem(
     glassState: HazeState,
     contentMaxLines: Int = Int.MAX_VALUE,
     overlapOpaque: Boolean = false,
+    expanded: Boolean = false,
+    onToggleExpand: (() -> Unit)? = null,
     onOpenMessageDetail: (Long) -> Unit,
     onEdit: (NoteEntity) -> Unit,
     onDelete: (NoteEntity) -> Unit,
@@ -217,7 +222,10 @@ internal fun NoteCardItem(
                 if (isAuto) {
                     Modifier.combinedClickable(
                         onClick = {
-                            if (note.relatedMessageId != null) {
+                            if (onToggleExpand != null) {
+                                // #604 堆疊模式：點擊卡片＝展開／收合全文；來源訊息改由標籤列 chip 跳轉。
+                                onToggleExpand()
+                            } else if (note.relatedMessageId != null) {
                                 onOpenMessageDetail(note.relatedMessageId)
                             } else {
                                 onEdit(note)
@@ -226,39 +234,49 @@ internal fun NoteCardItem(
                         onLongClick = { onAutoNoteLongPress(note) }
                     )
                 } else {
-                    Modifier.clickable { onEdit(note) }
+                    Modifier.clickable {
+                        if (onToggleExpand != null) onToggleExpand() else onEdit(note)
+                    }
                 }
             ),
         cornerRadius = if (overlapOpaque) 20.dp else 18.dp,
-        contentPadding = if (overlapOpaque) 12.dp else 14.dp,
+        // #604 堆疊卡內距改為 0，改由內容自行控制上下留白，讓底部標籤列真正貼齊卡片下緣，
+        // 堆疊露出帶（40dp）才能完整呈現「單行預覽＋標籤列」而不半切字元。
+        contentPadding = if (overlapOpaque) 0.dp else 14.dp,
         overlapOpaqueBoost = overlapOpaque
     ) {
         if (overlapOpaque) {
+            // #604 堆疊卡版面：頂列（時間＋操作鈕）／中段（收合時留白，展開時顯示完整內文）／
+            // 底部帶（預覽末行＋標籤列，貼齊卡片下緣）。底部帶固定貼底，堆疊露出帶只會出現完整行。
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .fillMaxHeight(),
-                verticalAlignment = Alignment.CenterVertically
+                    .fillMaxHeight()
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.Top
             ) {
                 if (accentColor != null) {
                     Box(
                         modifier = Modifier
+                            .padding(top = 10.dp)
                             .width(4.dp)
-                            .height(44.dp)
+                            .height(32.dp)
                             .clip(RoundedCornerShape(2.dp))
                             .background(accentColor)
                     )
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(8.dp))
                 }
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight(),
-                    verticalArrangement = Arrangement.SpaceBetween
+                    verticalArrangement = Arrangement.Top
                 ) {
                     // 第一段：標題列（時間＋精簡操作鈕）
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -271,11 +289,12 @@ internal fun NoteCardItem(
                             modifier = Modifier.weight(1f, fill = false)
                         )
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(0.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             IconButton(
-                                onClick = { onTogglePin(note) }
+                                onClick = { onTogglePin(note) },
+                                modifier = Modifier.size(32.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Star,
@@ -285,7 +304,8 @@ internal fun NoteCardItem(
                                 )
                             }
                             IconButton(
-                                onClick = { onEdit(note) }
+                                onClick = { onEdit(note) },
+                                modifier = Modifier.size(32.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Edit,
@@ -295,7 +315,8 @@ internal fun NoteCardItem(
                                 )
                             }
                             IconButton(
-                                onClick = { onDelete(note) }
+                                onClick = { onDelete(note) },
+                                modifier = Modifier.size(32.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Delete,
@@ -306,19 +327,40 @@ internal fun NoteCardItem(
                             }
                         }
                     }
-                    // 第二段：單行記事預覽
-                    Text(
-                        text = note.content,
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    // 第三段（底部 40dp 露出帶）：置頂／自動／來源 App 標籤列
+                    // 第二段：中段區域（收合時僅留白；展開時完整內文可捲動，含「---」分隔全文）
+                    if (expanded) {
+                        Text(
+                            text = note.content,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .padding(top = 6.dp)
+                                .verticalScroll(rememberScrollState())
+                        )
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                        // 預覽末行與下方標籤列共同組成堆疊露出帶；預覽向上生長、貼底對齊
+                        Text(
+                            text = note.content,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = contentMaxLines,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    // 第三段（底部露出帶）：置頂／自動／來源 App 標籤列
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        val sourceMessageId = note.relatedMessageId
                         if (note.pinned) {
                             Surface(
                                 color = MaterialTheme.colorScheme.primaryContainer,
@@ -335,7 +377,12 @@ internal fun NoteCardItem(
                         if (isAuto) {
                             Surface(
                                 color = MaterialTheme.colorScheme.secondaryContainer,
-                                shape = RoundedCornerShape(6.dp)
+                                shape = RoundedCornerShape(6.dp),
+                                modifier = if (sourceMessageId != null) {
+                                    Modifier.clickable { onOpenMessageDetail(sourceMessageId) }
+                                } else {
+                                    Modifier
+                                }
                             ) {
                                 Text(
                                     text = stringResource(R.string.common_auto),
@@ -350,10 +397,23 @@ internal fun NoteCardItem(
                             Text(
                                 text = appLabel,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (sourceMessageId != null) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .then(
+                                        if (sourceMessageId != null) {
+                                            // #604 來源 chip 可直接跳回原始訊息（長按面板路徑維持不變）
+                                            Modifier.clickable { onOpenMessageDetail(sourceMessageId) }
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
                             )
                         } else if (!note.pinned && !isAuto) {
                             Surface(
@@ -1062,24 +1122,102 @@ internal fun NotesTab(
                             }
                         }
                         PhantomPrefs.NoteCardLayoutMode.CENTER -> {
-                            // #270 中央堆疊：共用 CenterFocusCardStack（92dp 緊湊卡高、40dp 露出帶、單行預覽）
-                            CenterFocusCardStack(
-                                items = notes,
-                                key = { it.id },
-                                modifier = Modifier.fillMaxSize(),
-                                edgeGap = 6.dp
-                            ) { note ->
-                                NoteCardItem(
-                                    note = note,
-                                    glassState = glassState,
-                                    contentMaxLines = 1,
-                                    overlapOpaque = true,
-                                    onOpenMessageDetail = onOpenMessageDetail,
-                                    onEdit = onEditNote,
-                                    onDelete = onDeleteNote,
-                                    onTogglePin = onTogglePinNote,
-                                    onAutoNoteLongPress = onAutoNoteLongPress
+                            // #604 中央堆疊：卡高 132dp（fontScale ≥1.3 時 152dp）、40dp 露出帶、
+                            // 焦點卡 3 行預覽＋點擊平滑展開全文。CenterFocusCardStack 本體與物理參數零改動。
+                            val fontScale = LocalDensity.current.fontScale
+                            val collapsedCardHeight = if (fontScale >= 1.3f) 152.dp else 132.dp
+                            var expandedNoteId by remember { mutableStateOf<Long?>(null) }
+                            var expandedSnapshot by remember { mutableStateOf<NoteEntity?>(null) }
+                            val toggleExpanded: (NoteEntity) -> Unit = { target ->
+                                if (expandedNoteId == target.id) {
+                                    expandedNoteId = null
+                                } else {
+                                    expandedNoteId = target.id
+                                    expandedSnapshot = target
+                                }
+                            }
+                            BackHandler(enabled = expandedNoteId != null) { expandedNoteId = null }
+                            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                                val expandedCardHeight = (maxHeight * 0.74f)
+                                    .coerceAtMost((maxHeight - 16.dp).coerceAtLeast(120.dp))
+                                    .coerceAtLeast(120.dp)
+                                val scrimAlpha by animateFloatAsState(
+                                    targetValue = if (expandedNoteId != null) 0.38f else 0f,
+                                    animationSpec = tween(180),
+                                    label = "noteExpandScrim"
                                 )
+                                CenterFocusCardStack(
+                                    items = notes,
+                                    key = { it.id },
+                                    modifier = Modifier.fillMaxSize(),
+                                    cardHeight = collapsedCardHeight,
+                                    edgeGap = 6.dp
+                                ) { note ->
+                                    NoteCardItem(
+                                        note = note,
+                                        glassState = glassState,
+                                        contentMaxLines = 3,
+                                        overlapOpaque = true,
+                                        onToggleExpand = { toggleExpanded(note) },
+                                        onOpenMessageDetail = onOpenMessageDetail,
+                                        onEdit = onEditNote,
+                                        onDelete = onDeleteNote,
+                                        onTogglePin = onTogglePinNote,
+                                        onAutoNoteLongPress = onAutoNoteLongPress
+                                    )
+                                }
+                                if (scrimAlpha > 0.001f) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(Color.Black.copy(alpha = scrimAlpha))
+                                            .clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null
+                                            ) { expandedNoteId = null }
+                                    )
+                                }
+                                val shownNote = expandedSnapshot
+                                val overlayVisible = expandedNoteId != null && shownNote != null
+                                // #604 展開／收合以高度動畫呈現（等效 animateContentSize），內容超出時裁切
+                                val overlayHeight by animateDpAsState(
+                                    targetValue = if (overlayVisible) expandedCardHeight else 0.dp,
+                                    animationSpec = tween(220),
+                                    label = "noteExpandHeight"
+                                )
+                                val overlayAlpha by animateFloatAsState(
+                                    targetValue = if (overlayVisible) 1f else 0f,
+                                    animationSpec = tween(160),
+                                    label = "noteExpandAlpha"
+                                )
+                                if (shownNote != null && overlayHeight > 0.dp && overlayAlpha > 0.001f) {
+                                    Box(
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(0.94f)
+                                                .height(overlayHeight)
+                                                .clipToBounds()
+                                                .alpha(overlayAlpha)
+                                        ) {
+                                            NoteCardItem(
+                                                note = shownNote,
+                                                glassState = glassState,
+                                                contentMaxLines = Int.MAX_VALUE,
+                                                overlapOpaque = true,
+                                                expanded = true,
+                                                onToggleExpand = { expandedNoteId = null },
+                                                onOpenMessageDetail = onOpenMessageDetail,
+                                                onEdit = onEditNote,
+                                                onDelete = onDeleteNote,
+                                                onTogglePin = onTogglePinNote,
+                                                onAutoNoteLongPress = onAutoNoteLongPress
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
