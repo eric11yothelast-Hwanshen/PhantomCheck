@@ -1399,7 +1399,9 @@ object DesktopLinkClient {
                         systemPrompt = contextBlock,
                         history = existing,
                         userMessage = aiMessage,
-                        context = appCtx
+                        context = appCtx,
+                        // #610 桌面 mini chat 圖片附件：沿用既有 chatVision 分流（chatAssistant imageDataUri 路徑）
+                        imageDataUri = req.imageDataUri.takeIf { it.isNotBlank() }
                     )
                     result.onSuccess { outcome ->
                         val replyRaw = outcome.replyText.trim()

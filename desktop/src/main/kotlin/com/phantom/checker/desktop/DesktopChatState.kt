@@ -130,7 +130,7 @@ object DesktopChatState {
     }
 
     /** 送出訊息（optimistic user bubble；130s 逾時；失敗或斷線回饋保留既有錯誤 bubble 行為） */
-    suspend fun send(rawText: String): Boolean {
+    suspend fun send(rawText: String, imageDataUri: String? = null): Boolean {
         val text = rawText.trim()
         if (text.isBlank() || _sending.value) return false
         val link = server ?: return false
@@ -143,7 +143,12 @@ object DesktopChatState {
         val ok = link.sendCommand(
             LinkMsgType.CHAT_SEND,
             UUID.randomUUID().toString(),
-            ChatSendReq(text = text, sessionId = targetId, referencedMessageIds = quoteIds)
+            ChatSendReq(
+                text = text,
+                sessionId = targetId,
+                referencedMessageIds = quoteIds,
+                imageDataUri = imageDataUri.orEmpty()
+            )
         )
         if (!ok) {
             appendBubble(assistantErrorBubble(DesktopStrings.commandNotSentDisconnected))
@@ -152,7 +157,13 @@ object DesktopChatState {
         }
         _sending.value = true
         val now = System.currentTimeMillis()
-        appendBubble(ChatBubbleDto(now, "user", text, now, referencedMessageIds = quoteIds))
+        appendBubble(
+            ChatBubbleDto(
+                now, "user", text, now,
+                referencedMessageIds = quoteIds,
+                imageDataUri = imageDataUri.orEmpty()
+            )
+        )
         _pendingQuotes.value = emptyList()
         timeoutJob?.cancel()
         timeoutJob = appScope?.launch {

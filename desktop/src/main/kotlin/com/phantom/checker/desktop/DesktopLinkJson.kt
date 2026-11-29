@@ -22,6 +22,9 @@ internal object ChatSendReqJsonAdapter : JsonSerializer<ChatSendReq>, JsonDeseri
         if (src.referencedMessageIds.isNotEmpty()) {
             obj.add("referencedMessageIds", context.serialize(src.referencedMessageIds))
         }
+        if (src.imageDataUri.isNotBlank()) {
+            obj.addProperty("imageDataUri", src.imageDataUri)
+        }
         return obj
     }
 
@@ -34,7 +37,8 @@ internal object ChatSendReqJsonAdapter : JsonSerializer<ChatSendReq>, JsonDeseri
         return ChatSendReq(
             text = obj.get("text")?.takeIf { !it.isJsonNull }?.asString.orEmpty(),
             sessionId = obj.get("sessionId")?.takeIf { !it.isJsonNull }?.asLong ?: 0L,
-            referencedMessageIds = ids
+            referencedMessageIds = ids,
+            imageDataUri = obj.get("imageDataUri")?.takeIf { !it.isJsonNull }?.asString.orEmpty()
         )
     }
 }

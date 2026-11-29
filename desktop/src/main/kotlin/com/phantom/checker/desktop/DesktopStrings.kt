@@ -523,6 +523,36 @@ object DesktopStrings {
     val noteUpdated get() = t("記事已更新", "Note updated")
     val noteDeleted get() = t("記事已刪除", "Note deleted")
     val chatQuoteLatest get() = t("引用最新通知", "Quote Latest Notification")
+    // #610 懸浮球 mini chat 動態建議（純本機規則）
+    fun orbSuggestionLabel(suggestion: OrbSuggestion): String = when (suggestion) {
+        OrbSuggestion.UNREAD_SUMMARY -> t("未讀摘要", "Unread summary")
+        OrbSuggestion.RISK_REVIEW -> t("風險檢查", "Risk check")
+        OrbSuggestion.OVERDUE_TODOS -> t("逾期待辦", "Overdue tasks")
+        OrbSuggestion.SESSION_FOLLOWUP -> t("接續最近對話", "Continue last chat")
+        OrbSuggestion.FALLBACK_SUMMARY -> t("今日訊息摘要", "Today's summary")
+        OrbSuggestion.FALLBACK_RISK -> t("可疑/詐騙檢查", "Scam check")
+        OrbSuggestion.FALLBACK_TODOS -> t("重要待辦", "Action items")
+    }
+
+    fun orbSuggestionPrompt(suggestion: OrbSuggestion, latestSessionTitle: String): String = when (suggestion) {
+        OrbSuggestion.UNREAD_SUMMARY ->
+            t("請摘要我今天的未讀訊息重點與未讀數", "Summarize today's unread messages and the unread count")
+        OrbSuggestion.RISK_REVIEW ->
+            t("今天有可疑或詐騙訊息嗎？請列出風險最高者", "Any suspicious or scam messages today? List the highest risk first")
+        OrbSuggestion.OVERDUE_TODOS ->
+            t("幫我整理已逾期的待辦事項與建議處理順序", "List my overdue to-dos and suggest an order to handle them")
+        OrbSuggestion.SESSION_FOLLOWUP ->
+            t(
+                "延續「${latestSessionTitle.take(20)}」這個話題，幫我總結重點與下一步",
+                "Continue the \"${latestSessionTitle.take(20)}\" thread: summarize and suggest next steps"
+            )
+        OrbSuggestion.FALLBACK_SUMMARY ->
+            t("請摘要我今天的訊息重點與未讀數", "Summarize my messages today and unread count")
+        OrbSuggestion.FALLBACK_RISK ->
+            t("今天有可疑或詐騙訊息嗎？", "Are there any suspicious or scam messages today?")
+        OrbSuggestion.FALLBACK_TODOS ->
+            t("幫我整理今天訊息中的待辦事項", "Extract action items from today's messages")
+    }
     // #609 懸浮球 bubble 直接回覆
     val replyInlinePlaceholder get() = t("直接回覆…", "Reply…")
     val replySend get() = t("送出", "Send")
@@ -539,6 +569,8 @@ object DesktopStrings {
     val chatQuoteMissing get() = t("引用訊息已不存在", "Quoted message no longer exists")
     val chatQuoteReplayTitle get() = t("引用訊息內容", "Quoted Message")
     val chatQuoteClose get() = t("關閉", "Close")
+    // #610 mini chat 圖片附件
+    val imageAttached get() = t("已附加圖片", "Image attached")
     val quickPromptUnread get() = t("幫我整理所有未讀訊息重點", "Summarize all unread notifications")
 
     // #504 Cross-End Parity (Light Mode & Batch Multi-Select)

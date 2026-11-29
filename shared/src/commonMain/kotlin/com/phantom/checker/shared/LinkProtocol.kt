@@ -311,7 +311,9 @@ data class ChatSendReq(
      * #608 引用訊息 id（最多 [QuotePromptTemplate.MAX_QUOTES] 則）。
      * 預設空；桌面端序列化時空清單省略欄位，舊版手機端視同未帶引用（零行為差異）。
      */
-    val referencedMessageIds: List<Long> = emptyList()
+    val referencedMessageIds: List<Long> = emptyList(),
+    /** #610 圖片附件（base64 data URI，≤1MB；additive，空字串時桌面端序列化省略） */
+    val imageDataUri: String = ""
 )
 
 data class ChatReplyRes(
@@ -333,7 +335,9 @@ data class ChatBubbleDto(
     val content: String = "",
     val createdAt: Long = 0L,
     /** #608 氣泡回放帶引用 id（無引用時為空清單；舊版桌面端忽略本欄位） */
-    val referencedMessageIds: List<Long> = emptyList()
+    val referencedMessageIds: List<Long> = emptyList(),
+    /** #610 使用者氣泡圖片（僅本機即時回顯用，歷史回放不重傳） */
+    val imageDataUri: String = ""
 )
 
 data class ChatHistoryRes(

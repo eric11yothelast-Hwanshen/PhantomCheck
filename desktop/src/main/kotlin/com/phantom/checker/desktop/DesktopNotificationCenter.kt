@@ -79,17 +79,23 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.rememberWindowState
 import com.google.gson.Gson
+import com.phantom.checker.shared.ChatContextItemDto
 import com.phantom.checker.shared.LinkMsgType
 import com.phantom.checker.shared.MessageSummaryDto
+import com.phantom.checker.shared.QuotePromptTemplate
 import com.phantom.checker.shared.QuickReplySendReq
 import com.phantom.checker.shared.QuickReplySendRes
+import com.phantom.checker.shared.TodosListReq
+import com.phantom.checker.shared.TodosListRes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.awt.GraphicsEnvironment
 import java.awt.Rectangle
 import java.awt.Toolkit
@@ -1031,11 +1037,44 @@ fun DesktopFloatingAssistantWindow(
         if (parsed.isEmpty()) listOf("ai", "main", "search", "todos", "dnd", "note", "clipboard", "settings") else parsed.take(8)
     }
 
+    // #610 mini chat 圖片附件與逾期待辦數（一次性查詢，零新增輪詢）
+    var pendingImageDataUri by remember { mutableStateOf<String?>(null) }
+    var overdueTodoCount by remember { mutableIntStateOf(0) }
+    LaunchedEffect(aiExpanded, serverState.connectedPhones.size) {
+        if (!aiExpanded || serverState.connectedPhones.isEmpty()) return@LaunchedEffect
+        val reqId = UUID.randomUUID().toString()
+        if (!server.sendCommand(LinkMsgType.TODOS_LIST, reqId, TodosListReq())) return@LaunchedEffect
+        val resEnv = withTimeoutOrNull(5_000L) {
+            server.events.first { it.reqId == reqId && it.type == LinkMsgType.TODOS_LIST_RES }
+        } ?: return@LaunchedEffect
+        val res = runCatching { NOTIF_GSON.fromJson(resEnv.payloadJson, TodosListRes::class.java) }.getOrNull()
+            ?: return@LaunchedEffect
+        val now = System.currentTimeMillis()
+        overdueTodoCount = res.items.count { !it.isDone && it.dueAt in 1..now }
+    }
+
     fun sendOrQueueChat(rawText: String) {
         val text = rawText.trim()
         if (text.isBlank() || chatSending) return
+        val image = pendingImageDataUri
         chatInput = ""
-        scope.launch { DesktopChatState.send(text) }
+        pendingImageDataUri = null
+        scope.launch { DesktopChatState.send(text, image) }
+    }
+
+    fun quoteLatestToOrb() {
+        val msg = hoverLatestMsg ?: return
+        DesktopChatState.addPendingQuote(
+            ChatContextItemDto(
+                id = msg.id,
+                appLabel = DesktopAppLabels.resolveLabel(msg.packageName, msg.appLabel),
+                sender = msg.sender,
+                time = msg.timestamp,
+                snippet = QuotePromptTemplate.singleLine(msg.preview, QuotePromptTemplate.SNIPPET_MAX_CHARS),
+                riskLabel = msg.riskLabel,
+                tags = emptyList()
+            )
+        )
     }
 
     fun executeRadialAction(actionKey: String) {
@@ -1210,11 +1249,23 @@ fun DesktopFloatingAssistantWindow(
                     )
                 ) {
                     val compactHeader = settings.floatingChatHeaderSize == FloatingChatHeaderSize.COMPACT
-                    val quickPrompts = listOf(
-                        DesktopStrings.t("今日訊息摘要", "Today's summary") to DesktopStrings.t("請摘要我今天的訊息重點與未讀數", "Summarize my messages today and unread count"),
-                        DesktopStrings.t("可疑/詐騙檢查", "Scam check") to DesktopStrings.t("今天有可疑或詐騙訊息嗎？", "Are there any suspicious or scam messages today?"),
-                        DesktopStrings.t("重要待辦", "Action items") to DesktopStrings.t("幫我整理今天訊息中的待辦事項", "Extract action items from today's messages")
-                    )
+                    // #610 動態建議 chips（純本機規則；無資料時 fallback 既有 3 顆）
+                    val activeSessionTitle = chatSessions.firstOrNull { it.id == chatSessionId }?.title
+                        ?: chatSessions.firstOrNull()?.title.orEmpty()
+                    val suggestionList = remember(hoverStats, overdueTodoCount, activeSessionTitle) {
+                        OrbSuggestionRules.build(
+                            OrbSuggestionInput(
+                                unreadToday = hoverStats?.unread ?: 0,
+                                riskToday = (hoverStats?.scam ?: 0) + (hoverStats?.suspicious ?: 0) + (hoverStats?.warning ?: 0),
+                                overdueTodos = overdueTodoCount,
+                                latestSessionTitle = activeSessionTitle
+                            )
+                        )
+                    }
+                    val quickPrompts = suggestionList.map { suggestion ->
+                        DesktopStrings.orbSuggestionLabel(suggestion) to
+                            DesktopStrings.orbSuggestionPrompt(suggestion, activeSessionTitle)
+                    }
                     if (compactHeader) {
                         // #606 COMPACT 標頭（6+28+4+28+6 = 72dp）：28dp 圖示鈕＋單列 chip rail，
                         // 會話 chips（take(6)）與三顆建議 prompt 全數保留；STANDARD 可回復舊觀感。
@@ -1290,6 +1341,16 @@ fun DesktopFloatingAssistantWindow(
                                     accentColor = accentColor,
                                     enabled = !chatSending
                                 ) { sendOrQueueChat(prompt) }
+                            }
+                            if (hoverLatestMsg != null) {
+                                item(key = "quote-latest") {
+                                    CompactChip(
+                                        selected = false,
+                                        label = DesktopStrings.chatQuoteLatest,
+                                        tokens = tokens,
+                                        accentColor = accentColor
+                                    ) { quoteLatestToOrb() }
+                                }
                             }
                         }
                     } else {
@@ -1369,6 +1430,20 @@ fun DesktopFloatingAssistantWindow(
                                     onClick = { sendOrQueueChat(prompt) },
                                     label = { Text(label, style = MaterialTheme.typography.labelSmall) }
                                 )
+                            }
+                            if (hoverLatestMsg != null) {
+                                item(key = "quote-latest") {
+                                    FilterChip(
+                                        selected = false,
+                                        onClick = { quoteLatestToOrb() },
+                                        label = {
+                                            Text(
+                                                DesktopStrings.chatQuoteLatest,
+                                                style = MaterialTheme.typography.labelSmall
+                                            )
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -1484,6 +1559,22 @@ fun DesktopFloatingAssistantWindow(
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     if (isUser) {
+                                        if (b.imageDataUri.isNotBlank()) {
+                                            val bmp = remember(b.imageDataUri) {
+                                                DesktopImageAttachment.decodeDataUri(b.imageDataUri)
+                                            }
+                                            if (bmp != null) {
+                                                androidx.compose.foundation.Image(
+                                                    bitmap = bmp,
+                                                    contentDescription = null,
+                                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .heightIn(max = 120.dp)
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                )
+                                            }
+                                        }
                                         Text(
                                             text = b.content,
                                             style = chatTextStyle,
@@ -1536,7 +1627,48 @@ fun DesktopFloatingAssistantWindow(
                         onRemove = { DesktopChatState.removePendingQuote(it) },
                         compact = true
                     )
+                    // #610 圖片附件預覽 chip（送出後清空，可單獨移除）
+                    pendingImageDataUri?.let { uri ->
+                        val preview = remember(uri) { DesktopImageAttachment.decodeDataUri(uri) }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (preview != null) {
+                                androidx.compose.foundation.Image(
+                                    bitmap = preview,
+                                    contentDescription = null,
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                    modifier = Modifier.size(28.dp).clip(RoundedCornerShape(6.dp))
+                                )
+                            }
+                            Text(
+                                text = DesktopStrings.imageAttached,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = tokens.textSecondary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "✕",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = tokens.textMuted,
+                                modifier = Modifier
+                                    .clickable { pendingImageDataUri = null }
+                                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
+                        TextButton(
+                            onClick = {
+                                val uri = runCatching { DesktopImageAttachment.pickImageDataUri() }.getOrNull()
+                                if (uri != null) pendingImageDataUri = uri
+                            },
+                            enabled = !chatSending,
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp),
+                            modifier = Modifier.heightIn(min = 36.dp)
+                        ) { Text("🖼", style = MaterialTheme.typography.bodySmall) }
                         OutlinedTextField(
                             value = chatInput,
                             onValueChange = { chatInput = it },

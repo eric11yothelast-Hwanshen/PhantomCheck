@@ -3,6 +3,7 @@ package com.phantom.checker.desktop
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -258,6 +260,22 @@ internal fun DesktopChatPage(
                                         .padding(horizontal = 14.dp, vertical = 12.dp)
                                 ) {
                                     if (isUser) {
+                                        if (b.imageDataUri.isNotBlank()) {
+                                            val bmp = remember(b.imageDataUri) {
+                                                DesktopImageAttachment.decodeDataUri(b.imageDataUri)
+                                            }
+                                            if (bmp != null) {
+                                                Image(
+                                                    bitmap = bmp,
+                                                    contentDescription = null,
+                                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .heightIn(max = 180.dp)
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                )
+                                            }
+                                        }
                                         Text(b.content, style = chatTextStyle, color = tokens.textPrimary)
                                         ChatBubbleQuoteChips(
                                             ids = b.referencedMessageIds,
