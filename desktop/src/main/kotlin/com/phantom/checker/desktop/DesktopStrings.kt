@@ -523,6 +523,14 @@ object DesktopStrings {
     val noteUpdated get() = t("記事已更新", "Note updated")
     val noteDeleted get() = t("記事已刪除", "Note deleted")
     val chatQuoteLatest get() = t("引用最新通知", "Quote Latest Notification")
+    // #609 懸浮球 bubble 直接回覆
+    val replyInlinePlaceholder get() = t("直接回覆…", "Reply…")
+    val replySend get() = t("送出", "Send")
+    val replySending get() = t("送出中…", "Sending…")
+    val replyUnavailableOffline get() = t("未連線手機，無法回覆", "Phone offline — reply disabled")
+    val replyUnavailableNoSession get() = t("此通知無可用回覆會話", "No reply session for this notification")
+    val replySentPrefix get() = t("已送出：", "Sent: ")
+    val replyFailed get() = t("回覆失敗", "Reply failed")
     // #608 訊息引用至 AI 對話
     val chatQuoteToAi get() = t("引用至 AI 對話", "Quote to AI")
     val chatQuoteChipsTitle get() = t("引用訊息（最多 3 則）", "Quoted messages (max 3)")

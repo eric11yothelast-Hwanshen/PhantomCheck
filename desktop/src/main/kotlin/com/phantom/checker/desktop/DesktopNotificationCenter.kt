@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.offset
@@ -46,6 +47,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -76,8 +78,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.rememberWindowState
+import com.google.gson.Gson
 import com.phantom.checker.shared.LinkMsgType
 import com.phantom.checker.shared.MessageSummaryDto
+import com.phantom.checker.shared.QuickReplySendReq
+import com.phantom.checker.shared.QuickReplySendRes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -100,6 +105,9 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+
+/** #609 通知 bubble 直接回覆：解析 QUICK_REPLY_SEND_RES / ERROR 用（僅本檔使用） */
+private val NOTIF_GSON = Gson()
 
 /**
  * #497 桌面通知事件負載（供頂部橫幅、右下 Toast、懸浮助手氣泡共用，僅含既有鏡射欄位、嚴守隱私紅線）。
@@ -1731,8 +1739,9 @@ fun DesktopFloatingAssistantWindow(
     val currentBubble = bubbleEvent
     if (!aiExpanded && !radialOpen && !dragState.isDragging && (currentBubble != null || orbHovered)) {
         val isBubbleMode = currentBubble != null
-        val auxWDp = if (isBubbleMode) 280 else 192
-        val auxHDp = if (isBubbleMode) maxOf(orbSize + 24, 108) else 68
+        // #609 bubble 直接回覆：bubble 模式固定較高幾何（進入模式時一次決定，hover/bubble 期間不再變動）
+        val auxWDp = if (isBubbleMode) 300 else 192
+        val auxHDp = if (isBubbleMode) maxOf(orbSize + 24, 176) else 68
         val gapDp = 8
         val auxX = (if (isOnRightHalf) orbX - auxWDp - gapDp else orbX + orbWinDp + gapDp)
             .coerceIn(activeMonitor.x, (activeMonitor.x + activeMonitor.width - auxWDp).coerceAtLeast(activeMonitor.x))
@@ -1748,13 +1757,15 @@ fun DesktopFloatingAssistantWindow(
             auxState.size = DpSize(auxWDp.dp, auxHDp.dp)
         }
 
+        key(isBubbleMode) {
         Window(
             onCloseRequest = { DesktopNotificationBus.clearFloatingBubble() },
             state = auxState,
             undecorated = true,
             transparent = true,
             resizable = false,
-            focusable = false,
+            // #609 bubble 直接回覆需鍵盤輸入：僅 bubble 模式取得焦點，hover 卡維持不搶焦點
+            focusable = isBubbleMode,
             alwaysOnTop = true,
             title = DesktopStrings.floatingAssistantTitle
         ) {
@@ -1771,32 +1782,170 @@ fun DesktopFloatingAssistantWindow(
                         contentAlignment = if (isOnBottomHalf) Alignment.BottomCenter else Alignment.TopCenter
                     ) {
                         if (currentBubble != null) {
+                            val bubble = currentBubble
                             val displayText = when (settings.floatingBubbleContent) {
-                                FloatingBubbleContent.APP_ONLY -> currentBubble.appLabel
-                                FloatingBubbleContent.SENDER_PREVIEW -> "${currentBubble.sender}: ${currentBubble.preview.take(48)}"
-                                FloatingBubbleContent.FULL_PREVIEW -> "${currentBubble.appLabel} · ${currentBubble.sender}\n${currentBubble.preview.take(settings.previewLength)}"
+                                FloatingBubbleContent.APP_ONLY -> bubble.appLabel
+                                FloatingBubbleContent.SENDER_PREVIEW -> "${bubble.sender}: ${bubble.preview.take(48)}"
+                                FloatingBubbleContent.FULL_PREVIEW -> "${bubble.appLabel} · ${bubble.sender}\n${bubble.preview.take(settings.previewLength)}"
                             }
-                            Box(
+                            var replyDraft by remember(bubble.seq) { mutableStateOf("") }
+                            var replyPendingText by remember(bubble.seq) { mutableStateOf("") }
+                            var replyReqId by remember(bubble.seq) { mutableStateOf<String?>(null) }
+                            var replyEcho by remember(bubble.seq) { mutableStateOf<String?>(null) }
+                            var replyError by remember(bubble.seq) { mutableStateOf<String?>(null) }
+                            val online = serverState.connectedPhones.isNotEmpty()
+                            val hasSession = bubble.conversationKey.isNotBlank() && bubble.sender.isNotBlank()
+                            val canReply = online && hasSession
+                            val replyBusy = replyReqId != null
+
+                            fun submitReply() {
+                                val txt = replyDraft.trim()
+                                if (txt.isEmpty() || replyBusy || !canReply) return
+                                val reqId = UUID.randomUUID().toString()
+                                replyPendingText = txt
+                                replyReqId = reqId
+                                replyError = null
+                                replyEcho = null
+                                scope.launch {
+                                    val sent = server.sendCommand(
+                                        LinkMsgType.QUICK_REPLY_SEND,
+                                        reqId,
+                                        QuickReplySendReq(
+                                            packageName = bubble.packageName,
+                                            sender = bubble.sender,
+                                            conversationKey = bubble.conversationKey,
+                                            text = txt
+                                        )
+                                    )
+                                    if (!sent) {
+                                        replyReqId = null
+                                        replyError = DesktopStrings.commandNotSentDisconnected
+                                    }
+                                }
+                            }
+
+                            // #609 錯誤碼浮出／成功本地 echo（同 reqId 比對，非靜默）
+                            LaunchedEffect(bubble.seq) {
+                                server.events.collect { env ->
+                                    val mine = replyReqId ?: return@collect
+                                    if (env.reqId != mine) return@collect
+                                    when (env.type) {
+                                        LinkMsgType.QUICK_REPLY_SEND_RES -> {
+                                            val res = runCatching { NOTIF_GSON.fromJson(env.payloadJson, QuickReplySendRes::class.java) }.getOrNull()
+                                            replyReqId = null
+                                            if (res != null && res.ok) {
+                                                replyEcho = replyPendingText
+                                                replyDraft = ""
+                                            } else {
+                                                val code = res?.errorCode.orEmpty()
+                                                val msg = res?.errorMessage.orEmpty()
+                                                replyError = when {
+                                                    code.isNotBlank() && msg.isNotBlank() -> "$code: $msg"
+                                                    code.isNotBlank() -> code
+                                                    msg.isNotBlank() -> msg
+                                                    else -> DesktopStrings.replyFailed
+                                                }
+                                            }
+                                        }
+                                        LinkMsgType.ERROR -> {
+                                            val err = runCatching {
+                                                NOTIF_GSON.fromJson(env.payloadJson, com.phantom.checker.shared.ErrorPayload::class.java)
+                                            }.getOrNull()
+                                            replyReqId = null
+                                            replyError = DesktopStrings.classifiedError(err?.errorCode.orEmpty())
+                                        }
+                                    }
+                                }
+                            }
+
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(popupBgColor)
                                     .border(1.dp, accentColor.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
                                     .hoverable(bubbleHoverSource)
-                                    .clickable {
-                                        DesktopNotificationBus.clearFloatingBubble()
-                                        DesktopNotificationBus.clearFloatingBadge()
-                                        onOpenConversation(currentBubble)
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 9.dp)
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Text(
                                     text = displayText,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = tokens.textPrimary,
-                                    maxLines = 3,
-                                    overflow = TextOverflow.Ellipsis
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            DesktopNotificationBus.clearFloatingBubble()
+                                            DesktopNotificationBus.clearFloatingBadge()
+                                            onOpenConversation(bubble)
+                                        }
                                 )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    OutlinedTextField(
+                                        value = replyDraft,
+                                        onValueChange = { replyDraft = it },
+                                        singleLine = true,
+                                        enabled = canReply && !replyBusy,
+                                        placeholder = {
+                                            Text(
+                                                text = DesktopStrings.replyInlinePlaceholder,
+                                                style = MaterialTheme.typography.labelSmall
+                                            )
+                                        },
+                                        textStyle = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 36.dp)
+                                            .onPreviewKeyEvent { ev ->
+                                                if (ev.type == KeyEventType.KeyDown && ev.key == Key.Enter && !ev.isShiftPressed) {
+                                                    submitReply()
+                                                    true
+                                                } else false
+                                            }
+                                    )
+                                    TextButton(
+                                        onClick = { submitReply() },
+                                        enabled = canReply && !replyBusy && replyDraft.isNotBlank()
+                                    ) {
+                                        Text(DesktopStrings.replySend, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                                when {
+                                    !online -> Text(
+                                        text = DesktopStrings.replyUnavailableOffline,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = tokens.textMuted
+                                    )
+                                    !hasSession -> Text(
+                                        text = DesktopStrings.replyUnavailableNoSession,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = tokens.textMuted
+                                    )
+                                }
+                                replyEcho?.let { echo ->
+                                    Text(
+                                        text = "✓ ${DesktopStrings.replySentPrefix}$echo",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = tokens.success,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                replyError?.let { err ->
+                                    Text(
+                                        text = err,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = tokens.error,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         } else {
                             // #528 6 Customizable Hover Actions (184dp glass card)
@@ -1875,6 +2024,7 @@ fun DesktopFloatingAssistantWindow(
                     }
                 }
             }
+        }
         }
     }
 }
