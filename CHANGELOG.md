@@ -3,6 +3,25 @@
 本專案遵循 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/) 格式，並採用語意化版本控制。
 This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses Semantic Versioning.
 
+## [5.6.1] - 2026-11-29
+
+- **Tag 比較**：[`v5.6.0...v5.6.1`](https://github.com/eric11yothelast-Hwanshen/PhantomCheck/compare/v5.6.0...v5.6.1)（`versionCode = 66`、`versionName = "5.6.1"`；桌面端 `desktopVersion = "0.11.1"`）
+- **發佈資產**：簽章 `app-release.apk`、`PhantomCheckDesktop-0.11.1-setup.exe`，並附 `.sha256` 校驗。
+
+### 修復
+- **#628 桌面端版本常數同步**：將 `DesktopSettingsStore.CURRENT_DESKTOP_VERSION` 由 `0.10.0` 更新至 `0.11.1`（對齊 `desktopVersion = "0.11.1"`），同步修正啟動畫面（Splash）、設定「關於」頁、`DesktopUpdater` 更新自比對（不再對最新版誤報可更新）與 HTTP `User-Agent` 版本字串。
+- **#628 記事中央堆疊卡版面修正**：移除收合卡中段 `Spacer(weight(1f))` 導致的大片空白與上下緣貼死問題，改以等比縮小高度（`112dp`／`fontScale ≥ 1.3` 時 `128dp`）搭配 `8dp` 上下留白，讓 2 行內文預覽緊接頂列；40dp 上下露出帶維持完整行顯示、不半切字元；展開 overlay（74% 高度動畫＋scrim＋`BackHandler`）行為維持不變。
+
+### 文件
+- **#628 雙語 README 文件債清償**：`README.md` 與 `README.zh-TW.md` 核心功能總覽桌面端版本更新至 `0.11.1`，補齊 `v5.6.0` 更新重點（涵蓋六批功能與修復）與 `v5.6.1` hotfix 條目。
+
+### English
+- **Tag Compare**: [`v5.6.0...v5.6.1`](https://github.com/eric11yothelast-Hwanshen/PhantomCheck/compare/v5.6.0...v5.6.1) (`versionCode = 66`, `versionName = "5.6.1"`; Desktop `desktopVersion = "0.11.1"`)
+- **Release Assets**: signed `app-release.apk`, `PhantomCheckDesktop-0.11.1-setup.exe`, plus `.sha256` checksums.
+- **Fixed (#628 Desktop version constant sync)**: updated `DesktopSettingsStore.CURRENT_DESKTOP_VERSION` from `0.10.0` to `0.11.1` (matching `desktopVersion = "0.11.1"`), fixing the splash screen label, Settings About version, `DesktopUpdater` self-comparison (no longer falsely prompting an update on the latest release), and HTTP `User-Agent` headers.
+- **Fixed (#628 Notes center-stack card layout)**: removed the mid-card `Spacer(weight(1f))` gap and edge-hugging padding in collapsed stack cards, switching to a tighter proportional height (`112dp`, `128dp` at `fontScale ≥ 1.3`) with `8dp` vertical breathing room and a 2-line preview directly below the top bar; the 40dp top/bottom stack exposure bands show complete lines without half-cut glyphs, and the expanded overlay (74% height animation + scrim + `BackHandler`) remains unchanged.
+- **Docs (#628 Bilingual README catch-up)**: updated the Desktop Companion version in `README.md` and `README.zh-TW.md` Core Features to `0.11.1`, and added the missing `v5.6.0` Release Highlights (all six batches) plus `v5.6.1` hotfix highlights.
+
 ## [5.6.0] - 2026-11-29
 
 - **Tag 比較**：[`v5.5.0...v5.6.0`](https://github.com/eric11yothelast-Hwanshen/PhantomCheck/compare/v5.5.0...v5.6.0)（`versionCode = 65`、`versionName = "5.6.0"`；桌面端 `desktopVersion = "0.11.0"`）

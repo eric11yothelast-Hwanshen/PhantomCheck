@@ -45,13 +45,30 @@ Android 智慧防詐訊息管理 App：在不觸發原 App 已讀的前提下攔
 - 📈 **自訂統計儀表板、Health Connect 7 日生理趨勢與每日 App 排行榜**：統計頁支援頂部純本機「本週重點」自然語言摘要條、早晚簡報卡、**Health Connect 7 日睡眠／步數迷你條趨勢圖**（純本機聚合零 AI）、今日 App 訊息量排行榜 Top 5、7 日風險趨勢折線、未讀／已讀比例環形、各 App 佔比橫條與待辦完成率環形，每週 AI 摘要支援錯過補跑、未完句自動續寫、全文展開與失敗重試，並可於設定中心「資料與備份」自訂統計卡顯示與否。
 
 - 🌐 **中英雙語介面、App 內三態語言切換與多語系 AI／防詐功能層（i18n）**：內建繁體中文（`values-zh-rTW`）與英文預設（`values/`，fallback = `en`）雙語資源桶（2,932 條 UI 與 XML `@string` 資源）；設定中心支援**「語言」三態切換（跟隨系統／繁體中文／English；API 33+ 走 `LocaleManager` 與系統 per-app 設定同步，API 26–32 走 `attachBaseContext` 平滑重建）**，通知、桌面小工具、設定搜尋目錄與 AI 自然語言輸出（風險分析、自動備忘錄、每週摘要、深度分析、早晚簡報、回顧註記、主動情報）全面跟隨 App 語言設定，且規則層防詐引擎（`IndicatorExtractor`／`MemoryEngine`／`ContactContext`）同步支援中英文常見詐騙話術離線偵測。
-- 🖥️ **桌面端伴侶（`0.10.0`）與加密區網連線（`PROTOCOL_VERSION = 2`）**：Compose Multiplatform Windows 桌面端（採 `-setup.exe` 單一安裝通道，支援單實例防雙開、開機自啟驗證、通知中心四合一、系統匣常駐、淺色／深色玻璃主題、10 項系統＋16+ 項自訂設定、語言切換即時生效、**啟動自動檢查更新、更新提示對話框與「關於」分頁**）。採用**電腦端開啟 WSS 伺服器（`wss://<lan-ip>:49515/link`）、手機端主動連線**架構：手機可透過**掃描電腦 QR Code**（內建 ML Kit 模型，無 Google Play 服務亦可離線掃描）或**手動輸入電腦區網位址**進行配對，首次配對須輸入 **6 位數單次配對碼**並綁定 **TLS SHA-256 憑證指紋**（支援指紋主鍵動態解析 mDNS 位址），支援雙向對話串同步、星標、標籤、待辦記事完整 CRUD、快速回覆、深度分析與多會話 AI 聊天。
+- 🖥️ **桌面端伴侶（`0.11.1`）與加密區網連線（`PROTOCOL_VERSION = 2`）**：Compose Multiplatform Windows 桌面端（採 `-setup.exe` 單一安裝通道，支援單實例防雙開、開機自啟驗證、通知中心四合一、系統匣常駐、淺色／深色玻璃主題、10 項系統＋16+ 項自訂設定、語言切換即時生效、**啟動自動檢查更新、更新提示對話框與「關於」分頁**）。採用**電腦端開啟 WSS 伺服器（`wss://<lan-ip>:49515/link`）、手機端主動連線**架構：手機可透過**掃描電腦 QR Code**（內建 ML Kit 模型，無 Google Play 服務亦可離線掃描）或**手動輸入電腦區網位址**進行配對，首次配對須輸入 **6 位數單次配對碼**並綁定 **TLS SHA-256 憑證指紋**（支援指紋主鍵動態解析 mDNS 位址），支援雙向對話串同步、星標、標籤、待辦記事完整 CRUD、快速回覆、深度分析與多會話 AI 聊天。
 
 ---
 
 ## 版本紀錄
 
 完整變更紀錄請參閱 [CHANGELOG.md](CHANGELOG.md)。
+
+### v5.6.1 更新重點（versionCode 66，桌面端 0.11.1，2026-11-29）
+
+- **桌面端版本常數同步（#628）**：將 `DesktopSettingsStore.CURRENT_DESKTOP_VERSION` 由 `0.10.0` 更新至 `0.11.1`（對齊 `desktopVersion = "0.11.1"`），同步修正啟動畫面（Splash）、設定「關於」頁、`DesktopUpdater` 更新自比對（最新版正確判定 UpToDate）與 HTTP `User-Agent` 版本字串。
+- **記事中央堆疊卡版面修正（#628）**：移除收合卡中段 `Spacer(weight(1f))` 造成的大片空白與上下緣貼死問題，改以緊湊高度（`112dp`／`fontScale ≥ 1.3` 時 `128dp`）並讓 2 行內文預覽緊接頂列，同時維持 40dp 露出帶完整行顯示、不半切字元，展開 overlay（74% 高度動畫＋scrim＋`BackHandler`）行為不回歸。
+- **雙語 README 文件同步（#628）**：更新核心功能總覽桌面端版本至 `0.11.1`，並於 `README.md` 與 `README.zh-TW.md` 補齊 `v5.6.0` 與 `v5.6.1` 更新重點段落。
+
+### v5.6.0 更新重點（versionCode 65，桌面端 0.11.0，2026-11-29）
+
+- **記事待辦與設定搜尋直達修正（#604、#605、#617、#619、#622）**：修復記事堆疊卡內文裁切、展開 overlay 改由最新清單即時解析（刪除後自動收合、無幽靈卡）與待辦排版／系統排程折疊；`settingsAnchor` 對所有 id 回報位移並於捲動前先展開進階折疊區，同步補齊 `notify_screen_mode` 與 `desktop_widget_card` 錨點。
+- **懸浮聊天室與桌面設定六分類 IA（#606、#607）**：懸浮聊天室支援緊湊／標準標頭與 S／M／L 視窗尺寸；桌面設定中心重組為六大分類（`CONNECTION`／`NOTIFICATIONS`／`ORB_CHAT`／`APPEARANCE`／`SYSTEM`／`ABOUT`）。
+- **訊息引用至 AI 對話（#608）**：手機長按／多選批次引用（上限 3 則）＋引用 chips＋共用 `QuotePromptTemplate`（`sanitizeForPrompt` 全覆蓋、Token Saver ≤40 字）；桌面訊息卡引用、氣泡引用 chips 與回放卡（`chat.context.fetch`）；Room 24→25 新增 `chat_messages.referencedMessageIds`（非破壞性遷移）。
+- **懸浮球直接回覆與迷你聊天強化（#609、#610）**：通知 bubble 內直接回覆（沿用 `QUICK_REPLY_SEND`、離線誠實禁用、錯誤碼浮出、成功本地 echo）；mini chat 支援引用 chips、本機規則動態建議（最多 4 顆、零 AI token）與圖片附件（`imageDataUri` ≤1MB 自動壓縮）。
+- **桌面多螢幕支援（#611）**：新增 `notifyScreenMode` 四模式（`PRIMARY`／`FOLLOW_ORB`／`FOLLOW_MOUSE`／`EXPLICIT:<deviceId>`）、per-device 懸浮球位置記憶與熱插拔防禦（消失螢幕回退主螢幕）。
+- **AI 對話串流輸出（#612）**：`chatAssistantStream` SSE 串流（異常自動回退非串流、可中斷），手機與桌面雙視窗打字機漸出＋中斷按鈕；partial 不入庫，中斷時保存已收部分並註記。
+- **聯絡人關係視圖、詐騙趨勢儀表板與桌面今日快覽小卡（#613、#614、#615、#625）**：訊息／記事待辦／AI 記憶三來源分頁時間軸＋BYOK 24h 快取關係摘要；全本機零 AI token 詐騙趨勢儀表板（本週高風險話術 Top 10、7 日折線、涉及 App Top 5）；220×148dp always-on-top 今日快覽小卡（`clampToAllMonitors` 次螢幕位置還原）與穩定唯一時間軸 key。
+- **協定與資料庫（additive）**：`PROTOCOL_VERSION` 維持 2；新增 `chat.context.fetch`／`.res`、`chat.stream.chunk`、`chat.stream.end`、`chat.send.cancel` 與選填 `referencedMessageIds`／`imageDataUri` 欄位；Room schema 24→25。
 
 ### v5.5.0 更新重點（versionCode 64，桌面端 0.10.0，2026-11-29）
 
