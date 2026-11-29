@@ -219,9 +219,17 @@ fun DesktopSettingsCenter(
         }
         LaunchedEffect(subTab, pendingScrollId) {
             val id = pendingScrollId ?: return@LaunchedEffect
-            // 等待目標分頁完成 layout 並回報錨點位移
-            repeat(3) { androidx.compose.runtime.withFrameNanos { } }
-            val y = anchorOffsets[id]
+            // #619 進階區項目先展開，再等待錨點出現（最多 10 幀）
+            if (id == "backoff_ping" || id == "time_preview" || id == "diag_reset") {
+                sysAdvancedExpanded = true
+            }
+            var y: Int? = anchorOffsets[id]
+            var waited = 0
+            while (y == null && waited < 10) {
+                androidx.compose.runtime.withFrameNanos { }
+                y = anchorOffsets[id]
+                waited++
+            }
             if (y != null) {
                 val scroll = when (subTab) {
                     SettingsSubTab.CONNECTION -> connScroll
@@ -236,11 +244,7 @@ fun DesktopSettingsCenter(
             pendingScrollId = null
         }
         LaunchedEffect(highlightId) {
-            val id = highlightId ?: return@LaunchedEffect
-            // 命中「進階」區項目時自動展開，2 秒後取消高亮
-            if (id == "backoff_ping" || id == "time_preview" || id == "diag_reset") {
-                sysAdvancedExpanded = true
-            }
+            if (highlightId == null) return@LaunchedEffect
             kotlinx.coroutines.delay(2000)
             highlightId = null
         }
@@ -2219,7 +2223,9 @@ private fun Modifier.settingsAnchor(
     onMeasured: (String, Int) -> Unit
 ): Modifier = this
     .onGloballyPositioned { coords ->
-        onMeasured(ids.first(), coords.positionInParent().y.roundToInt())
+        // #619 一張卡可能承載多個 entry id（例：density_font + card_glass），必須全數回報同一位移
+        val y = coords.positionInParent().y.roundToInt()
+        ids.forEach { id -> onMeasured(id, y) }
     }
     .then(
         if (highlightId != null && ids.contains(highlightId)) {
