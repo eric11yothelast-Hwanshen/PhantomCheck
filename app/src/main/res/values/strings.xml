@@ -3397,4 +3397,25 @@
     <string name="catalog_update_channel_title">Update channel</string>
     <string name="catalog_update_channel_desc">Choose Stable (official releases) or Beta (pre-releases)</string>
     <string name="catalog_update_channel_aliases">update channel beta stable prerelease release</string>
+    <!-- #662 Batch 3: Action Center & Navigation -->
+    <string name="action_center_title">Action Center</string>
+    <string name="action_center_subtitle">Quick access to protection, sync, permissions &amp; rules</string>
+    <string name="action_center_link_connected">Connected: %1$s</string>
+    <string name="action_center_link_connecting">Connecting…</string>
+    <string name="action_center_link_offline">Desktop Link</string>
+    <string name="action_center_scam_badge">Risks %1$d</string>
+    <string name="action_center_perm_alert">Check Permissions</string>
+    <string name="action_center_more">Action Center</string>
+    <string name="action_center_tile_scam">Scam Center</string>
+    <string name="action_center_tile_scam_desc">Inspect blocked &amp; suspicious alerts</string>
+    <string name="action_center_tile_link">Desktop Link</string>
+    <string name="action_center_tile_link_desc">Sync notifications &amp; reply on PC</string>
+    <string name="action_center_tile_perm">Permissions</string>
+    <string name="action_center_tile_perm_desc">Listener, Shizuku &amp; keep-alive</string>
+    <string name="action_center_tile_tags">Tags &amp; Rules</string>
+    <string name="action_center_tile_tags_desc">Manage auto-tags &amp; filter rules</string>
+    <string name="action_center_row_memory">Memory Bank</string>
+    <string name="action_center_row_settings">Settings Center</string>
+    <string name="notes_subtab_notes">Notes &amp; Todos</string>
+    <string name="notes_subtab_memory">Memory</string>
 </resources>

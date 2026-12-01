@@ -531,6 +531,8 @@ internal fun NotesTab(
     glassState: HazeState,
     initialEditTodoId: Long? = null,
     onConsumedEditTodoId: () -> Unit = {},
+    initialQuickNewNote: Boolean = false,
+    onConsumedQuickNewNote: () -> Unit = {},
     onOpenMessageDetail: (Long) -> Unit,
     onShowMessage: (String) -> Unit,
     onReportBounds: (String, Rect) -> Unit = { _, _ -> }
@@ -561,6 +563,14 @@ internal fun NotesTab(
     var neverMemoFallbackNote by remember { mutableStateOf<NoteEntity?>(null) }
     var pendingDeleteTodo by remember { mutableStateOf<TodoEntity?>(null) }
     var pendingDeleteNote by remember { mutableStateOf<NoteEntity?>(null) }
+
+    LaunchedEffect(initialQuickNewNote) {
+        if (initialQuickNewNote) {
+            editingNote = null
+            showEditor = true
+            onConsumedQuickNewNote()
+        }
+    }
 
     LaunchedEffect(initialEditTodoId, todos) {
         val targetId = initialEditTodoId ?: return@LaunchedEffect

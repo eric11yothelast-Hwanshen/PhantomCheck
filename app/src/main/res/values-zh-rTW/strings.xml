@@ -3397,4 +3397,25 @@
     <string name="catalog_update_channel_title">更新通道</string>
     <string name="catalog_update_channel_desc">選擇正式版（穩定發佈）或測試版（搶先預發佈）</string>
     <string name="catalog_update_channel_aliases">更新 通道 正式版 測試版 beta stable prerelease</string>
+    <!-- #662 Batch 3: Action Center & Navigation -->
+    <string name="action_center_title">行動中心</string>
+    <string name="action_center_subtitle">快速直達詐騙防護、跨端連線、權限體檢與標籤規則</string>
+    <string name="action_center_link_connected">已連線：%1$s</string>
+    <string name="action_center_link_connecting">連線中…</string>
+    <string name="action_center_link_offline">跨端連線</string>
+    <string name="action_center_scam_badge">風險 %1$d</string>
+    <string name="action_center_perm_alert">權限體檢</string>
+    <string name="action_center_more">行動中心</string>
+    <string name="action_center_tile_scam">詐騙中心</string>
+    <string name="action_center_tile_scam_desc">檢視已攔截與可疑訊息</string>
+    <string name="action_center_tile_link">跨端連線</string>
+    <string name="action_center_tile_link_desc">同步通知並在電腦端回覆</string>
+    <string name="action_center_tile_perm">權限體檢</string>
+    <string name="action_center_tile_perm_desc">通知監聽、Shizuku 與保活狀態</string>
+    <string name="action_center_tile_tags">標籤與規則</string>
+    <string name="action_center_tile_tags_desc">管理自動標籤與篩選規則</string>
+    <string name="action_center_row_memory">記憶庫</string>
+    <string name="action_center_row_settings">設定中心</string>
+    <string name="notes_subtab_notes">筆記待辦</string>
+    <string name="notes_subtab_memory">記憶庫</string>
 </resources>

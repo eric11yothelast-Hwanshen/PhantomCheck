@@ -79,6 +79,7 @@ fun LiquidGlassTabBar(
             fallbackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
             outlineColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
             cornerRadius = 0.dp,
+            tier = GlassTier.FLOATING,
         ),
     ) {
         val barWidth = maxWidth
