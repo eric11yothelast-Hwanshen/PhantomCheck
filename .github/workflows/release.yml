@@ -136,7 +136,7 @@ jobs:
             app/build/outputs/apk/release/app-release.apk
             app/build/outputs/apk/release/app-release.apk.sha256
           body_path: changelog_section.md
-          generate_release_notes: true
+          generate_release_notes: false
 
       - name: Clean up keystore
         if: always()

@@ -3,6 +3,47 @@
 本專案遵循 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/) 格式，並採用語意化版本控制。
 This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses Semantic Versioning.
 
+## [6.0.1] - 2026-12-01
+
+> **測試版（pre-release）**：本版為 v6.0.1 測試版，僅供實機驗收，尚未升格為正式版；`releases/latest` 仍指向 v6.0.0。
+
+- **Tag 比較**：[`v6.0.0...v6.0.1`](https://github.com/eric11yothelast-Hwanshen/PhantomCheck/compare/v6.0.0...v6.0.1)（`versionCode = 72`、`versionName = "6.0.1"`；桌面端 `desktopVersion = "0.13.1"`）
+- **發佈資產**：簽章 `app-release.apk`、`PhantomCheckDesktop-0.13.1-setup.exe`，並附 `.sha256` 校驗。
+
+### 新增
+- **v6.0.0 UI/UX 大改版第二階段（#662、PR #667，B1–B10）**：三層空間深度與材質規範（Canvas 動態模糊遮罩、桌布主色調提取動態 Scrim、低飽和磨砂玻璃＋1px 內發光邊框、浮動操作層）、語意色彩 Token 收斂（高風險琥珀紅脈衝／待回覆電光藍／AI 推理極光紫／安全翡翠綠）、共享骨架屏 `PhantomSkeleton`、向量空狀態插畫、4 級差異化觸覺。
+- **主導航 6 → 4 Tab**：`MESSAGES／ASSISTANT／NOTES（含記憶庫子分頁）／INSIGHT（夥伴＋統計）`，`LINK` 收入首頁動態狀態膠囊列與行動中心 Bottom Sheet；教學 8 步、`EXTRA_OPEN_TAB` 全部別名映射維持 100% 可達。
+- **首頁 Bento 摘要區**（2×2，`CENTER` 堆疊模式改用 44dp 迷你摘要條，`CenterFocusCardStack` 幾何零改動）、訊息卡降噪（金額／驗證碼／時間實體高亮）、Stacked Deck 疊卡與滑動操作。
+- **AI 對話工作台化**：無邊框全寬回覆、可收合引用縮圖卡、思維鏈極光紫導引線與即時計時、雙層懸浮輸入膠囊（`@` 上下文、即時 Token 估算、免權限系統語音輸入）。
+- **設定中心**：常駐系統健康度橫幅（4 項檢查）、剩餘 12 處開關遷移 `FluidSwitch` 並加入觸覺、摺疊抽屜優化。
+- **11 款 Android 小工具現代化**：漸層底板、動態圓角、語意色、Canvas 微縮進度圓環、一鍵刷新與一鍵勾選待辦。
+- **Windows 桌面端**：64dp 毛玻璃導航軌、三欄佈局、36dp 無邊框標題列（可於外觀設定回退系統標題列）、迷你通知 Dock、貝茲平滑曲線與互動 Tooltip、7×24 時段熱力圖。
+- **共享元素轉場（B10／#668）**：訊息卡頭像 `sharedElement` 與標題卡 `sharedBounds`、AI 引用縮圖卡展開預覽、全域搜尋膠囊雙向 `sharedBounds`；`ANIMATOR_DURATION_SCALE = 0` 時直接靜態跳轉。
+
+### 變更
+- **版號載體（發佈同步）**：`versionCode` 72、`versionName` 6.0.1；桌面端 `desktopVersion` 0.13.1（`DesktopSettings.CURRENT_DESKTOP_VERSION` 與 `PhantomCheckDesktop.iss` `MyAppVersion` 同步），`72 > 71` 可同簽章覆蓋升級。
+- **`release.yml`**：`generate_release_notes` 關閉，Release notes 自本版起改為手動內容（CHANGELOG 段落逐字），不再自動附加 What's Changed。
+
+### 測試版注意事項
+- **導航首次改版**：底部 Tab 由 6 個精簡為 4 個；記憶庫（`MEMORY`）移至「記事／待辦」分頁的子分頁，跨端連線（`LINK`）移至首頁頂部狀態膠囊列與「行動中心」Bottom Sheet，既有外部入口與 Widget 點擊路徑皆維持可用。
+- **桌面無邊框標題列**：預設開啟 36dp 自繪標題列；若遇特殊 DPI 或視窗管理工具異常，請到「設定 → 外觀 → 使用系統原生標題列」回退。
+- **回報方式**：測試版缺陷請於 issue #669 記錄（不回頭修改已發佈的 tag 與資產），修復走 6.0.2 測試版遞增流程。
+
+### English
+- **Tag Compare**: [`v6.0.0...v6.0.1`](https://github.com/eric11yothelast-Hwanshen/PhantomCheck/compare/v6.0.0...v6.0.1) (`versionCode = 72`, `versionName = "6.0.1"`; Desktop `desktopVersion = "0.13.1"`)
+- **Release Assets**: signed `app-release.apk`, `PhantomCheckDesktop-0.13.1-setup.exe`, plus `.sha256` checksums.
+- **Beta notice**: this is a pre-release for device verification only; `releases/latest` still points at v6.0.0 until the release is promoted.
+- **Added — v6.0.0 UI/UX redesign phase 2 (#662, PR #667, B1–B10)**: three-layer depth and material system (canvas blur scrim with wallpaper-dominant tint extraction, low-saturation frosted glass with 1px inner glow, floating layer), semantic colour tokens (risk amber pulse / pending-reply blue / AI reasoning aurora / safe emerald), shared shimmer skeletons, vector empty states and four differentiated haptic patterns.
+- **Added — navigation 6 → 4 tabs**: `MESSAGES / ASSISTANT / NOTES (with a Memory sub-tab) / INSIGHT (Partner + Stats)`; `LINK` moves into the home status capsule strip and the Action Center bottom sheet, while the 8-step onboarding and every `EXTRA_OPEN_TAB` alias keep working.
+- **Added — home Bento summary** (2×2; the `CENTER` stack mode uses a 44dp mini strip with `CenterFocusCardStack` geometry untouched), message-card noise reduction with entity highlighting, Stacked Deck cards and swipe actions.
+- **Added — AI workbench**: borderless full-width replies, collapsible quote strip, aurora thinking timeline with a live timer, and a two-row floating input capsule (`@` context, live token estimate, permission-free system speech input).
+- **Added — settings hub**: persistent system health banner (4 checks), the remaining 12 switches migrated to `FluidSwitch` with haptics, and improved folded drawers.
+- **Added — 11 Android widgets modernised**: gradient plates, dynamic corners, semantic colours, Canvas progress rings, one-tap refresh and one-tap to-do completion.
+- **Added — Windows desktop**: 64dp glass rail, three-column layout, 36dp borderless title bar (with a system-title-bar fallback in Appearance), mini notification dock, Bézier trend curve with interactive tooltips and a 7×24 heatmap.
+- **Added — shared element transitions (B10 / #668)**: message avatar `sharedElement` and title card `sharedBounds`, quote thumbnail expansion and the global search capsule, all snapping instantly when animations are disabled.
+- **Version carrier (release sync)**: `versionCode` 72, `versionName` 6.0.1; Desktop `desktopVersion` 0.13.1 (`DesktopSettings.CURRENT_DESKTOP_VERSION` and the `.iss` `MyAppVersion` kept in sync), `72 > 71` allows a same-signature overwrite upgrade.
+- **`release.yml`**: `generate_release_notes` is now disabled, so release notes are the manual CHANGELOG section from this version on.
+
 ## [6.0.0] - 2026-12-01
 
 - **Tag 比較**：[`v5.6.4...v6.0.0`](https://github.com/eric11yothelast-Hwanshen/PhantomCheck/compare/v5.6.4...v6.0.0)（`versionCode = 71`、`versionName = "6.0.0"`；桌面端 `desktopVersion = "0.13.0"`）
