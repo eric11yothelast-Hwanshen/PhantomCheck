@@ -196,15 +196,16 @@ internal fun SearchResultsSection(
 ) {
     when {
         isLoading && results.isEmpty() -> {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
+            com.phantom.checker.ui.components.MessageListSkeleton(
+                modifier = Modifier.fillMaxSize()
+            )
         }
         results.isEmpty() -> {
             EmptyStateView(
                 icon = Icons.Default.Search,
                 title = stringResource(R.string.messages_s_82c6f3),
-                description = stringResource(R.string.messages_s_26c779, query)
+                description = stringResource(R.string.messages_s_26c779, query),
+                illustration = EmptyIllustrationType.SEARCH_EMPTY,
             )
         }
         else -> {
@@ -916,14 +917,9 @@ internal fun MessagesHomeTab(
                 when {
                     isLoading && appGroups.isEmpty() -> {
                     item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 40.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator()
-                        }
+                        com.phantom.checker.ui.components.MessageListSkeleton(
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
                 appGroups.isEmpty() -> {
@@ -942,7 +938,8 @@ internal fun MessagesHomeTab(
                                     stringResource(R.string.messages_s_777115)
                                 },
                                 actionLabel = if (!isListenerEnabled) stringResource(R.string.messages_s_d04019) else null,
-                                onAction = if (!isListenerEnabled) onOpenNotificationAccess else null
+                                onAction = if (!isListenerEnabled) onOpenNotificationAccess else null,
+                                illustration = EmptyIllustrationType.MESSAGES_EMPTY,
                             )
                         }
                     }
@@ -1292,14 +1289,9 @@ internal fun MessagesHomeTab(
             when {
                 isLoading && filteredMessages.isEmpty() -> {
                     item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 40.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator()
-                        }
+                        com.phantom.checker.ui.components.MessageListSkeleton(
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
                 filteredMessages.isEmpty() -> {
@@ -1314,7 +1306,8 @@ internal fun MessagesHomeTab(
                                 title = stringResource(R.string.messages_s_dc276c),
                                 description = stringResource(R.string.messages_s_89b5c3),
                                 actionLabel = stringResource(R.string.messages_s_cdee4b),
-                                onAction = { onSelectFilter(MessageFilter.All) }
+                                onAction = { onSelectFilter(MessageFilter.All) },
+                                illustration = EmptyIllustrationType.MESSAGES_EMPTY,
                             )
                         }
                     }

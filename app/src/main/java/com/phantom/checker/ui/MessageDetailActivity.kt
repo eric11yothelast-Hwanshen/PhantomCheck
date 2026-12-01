@@ -360,9 +360,9 @@ fun MessageDetailScreen(
         ) {
             when {
                 isLoading -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
+                    com.phantom.checker.ui.components.MessageDetailSkeleton(
+                        modifier = Modifier.fillMaxSize()
+                    )
                 }
                 message == null -> {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
