@@ -110,6 +110,10 @@ fun FluidSwitch(
         val startPos = if (dragPos.isFinite()) dragPos.coerceIn(0f, 1f) else if (currentChecked) 1f else 0f
         dragging = false
         if (finalChecked != currentChecked) {
+            com.phantom.checker.ui.performPhantomHapticPattern(
+                resCtx,
+                com.phantom.checker.ui.PhantomHapticPattern.CONFIRM_TOGGLE,
+            )
             currentOnCheckedChange(finalChecked)
         }
         scope.launch {
@@ -159,7 +163,13 @@ fun FluidSwitch(
                 interactionSource = interactionSource,
                 indication = null,
             ) {
-                if (enabled && !dragging) currentOnCheckedChange(!currentChecked)
+                if (enabled && !dragging) {
+                    com.phantom.checker.ui.performPhantomHapticPattern(
+                        resCtx,
+                        com.phantom.checker.ui.PhantomHapticPattern.CONFIRM_TOGGLE,
+                    )
+                    currentOnCheckedChange(!currentChecked)
+                }
             }
             .semantics {
                 role = Role.Switch

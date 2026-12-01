@@ -1527,7 +1527,7 @@ internal fun NotesTab(
                                                 )
                                             }
                                         }
-                                        Switch(
+                                        com.phantom.checker.ui.components.FluidSwitch(
                                             checked = rule.isEnabled,
                                             onCheckedChange = { enabled ->
                                                 scope.launch {

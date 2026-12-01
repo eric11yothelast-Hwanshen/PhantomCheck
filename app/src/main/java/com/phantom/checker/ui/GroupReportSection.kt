@@ -240,7 +240,7 @@ fun GroupReportSettingsSection(
                                         tint = MaterialTheme.colorScheme.primary
                                     )
                                 }
-                                Switch(
+                                com.phantom.checker.ui.components.FluidSwitch(
                                     checked = target.enabled,
                                     onCheckedChange = { checked ->
                                         scope.launch {
@@ -713,7 +713,7 @@ private fun GroupTargetEditDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(stringResource(R.string.group_report_trigger_schedule), style = MaterialTheme.typography.bodyMedium)
-                    Switch(checked = scheduleEnabled, onCheckedChange = { scheduleEnabled = it })
+                    com.phantom.checker.ui.components.FluidSwitch(checked = scheduleEnabled, onCheckedChange = { scheduleEnabled = it })
                 }
                 if (scheduleEnabled) {
                     Text(
@@ -735,7 +735,7 @@ private fun GroupTargetEditDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(stringResource(R.string.group_report_trigger_count), style = MaterialTheme.typography.bodyMedium)
-                    Switch(checked = countEnabled, onCheckedChange = { countEnabled = it })
+                    com.phantom.checker.ui.components.FluidSwitch(checked = countEnabled, onCheckedChange = { countEnabled = it })
                 }
                 if (countEnabled) {
                     Text(

@@ -167,7 +167,7 @@ internal fun ScheduledActionConfirmCard(
                     text = stringResource(R.string.scheduled_field_use_network),
                     style = MaterialTheme.typography.bodySmall
                 )
-                Switch(checked = useNetwork, onCheckedChange = { useNetwork = it })
+                com.phantom.checker.ui.components.FluidSwitch(checked = useNetwork, onCheckedChange = { useNetwork = it })
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -290,7 +290,7 @@ internal fun ScheduledActionsSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Switch(
+                    com.phantom.checker.ui.components.FluidSwitch(
                         checked = globalNetworkEnabled,
                         onCheckedChange = { enabled ->
                             globalNetworkEnabled = enabled
@@ -348,7 +348,7 @@ internal fun ScheduledActionsSheet(
                                                 color = MaterialTheme.colorScheme.primary
                                             )
                                         }
-                                        Switch(
+                                        com.phantom.checker.ui.components.FluidSwitch(
                                             checked = item.isEnabled,
                                             onCheckedChange = { enabled ->
                                                 scope.launch {
@@ -522,7 +522,7 @@ private fun ScheduledActionEditorDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(stringResource(R.string.scheduled_field_use_network), style = MaterialTheme.typography.bodySmall)
-                    Switch(checked = useNetwork, onCheckedChange = { useNetwork = it })
+                    com.phantom.checker.ui.components.FluidSwitch(checked = useNetwork, onCheckedChange = { useNetwork = it })
                 }
             }
         },

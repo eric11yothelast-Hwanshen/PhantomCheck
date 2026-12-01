@@ -801,7 +801,7 @@ fun LinkHubContent(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Switch(
+                        com.phantom.checker.ui.components.FluidSwitch(
                             checked = linkEnabled,
                             onCheckedChange = { checked ->
                                 scope.launch {
@@ -1505,7 +1505,7 @@ fun LinkHubContent(
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.weight(1f)
                         )
-                        Switch(
+                        com.phantom.checker.ui.components.FluidSwitch(
                             checked = clipEnabled,
                             onCheckedChange = { v ->
                                 clipEnabled = v
@@ -1529,7 +1529,7 @@ fun LinkHubContent(
                                 style = MaterialTheme.typography.bodySmall,
                                 modifier = Modifier.weight(1f)
                             )
-                            Switch(
+                            com.phantom.checker.ui.components.FluidSwitch(
                                 checked = otpGuard,
                                 onCheckedChange = { v ->
                                     otpGuard = v

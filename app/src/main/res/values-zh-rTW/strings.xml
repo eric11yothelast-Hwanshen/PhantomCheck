@@ -3447,4 +3447,14 @@
     <string name="chat_token_estimate">~%1$d tok</string>
     <string name="chat_voice_input">語音輸入</string>
     <string name="chat_voice_prompt">請說出想問 PhantomCheck AI 的內容</string>
+    <!-- #662 Batch 6: Settings Health Banner -->
+    <string name="health_banner_all_ok">系統運作健康・%1$d/4 正常</string>
+    <string name="health_banner_needs_attention">系統健康度・%1$d/4 正常</string>
+    <string name="health_item_listener">通知監聽權限</string>
+    <string name="health_item_shizuku">Shizuku 服務</string>
+    <string name="health_item_battery">背景保活白名單</string>
+    <string name="health_item_apikey">AI API 金鑰</string>
+    <string name="health_status_ok">正常</string>
+    <string name="health_status_optional">未啟用</string>
+    <string name="health_action_fix">修復</string>
 </resources>

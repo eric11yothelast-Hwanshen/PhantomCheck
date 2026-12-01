@@ -3447,4 +3447,14 @@
     <string name="chat_token_estimate">~%1$d tok</string>
     <string name="chat_voice_input">Voice input</string>
     <string name="chat_voice_prompt">Speak to PhantomCheck AI</string>
+    <!-- #662 Batch 6: Settings Health Banner -->
+    <string name="health_banner_all_ok">System Healthy · %1$d/4 OK</string>
+    <string name="health_banner_needs_attention">System Health · %1$d/4 OK</string>
+    <string name="health_item_listener">Notification Listener</string>
+    <string name="health_item_shizuku">Shizuku Service</string>
+    <string name="health_item_battery">Background Keep-Alive</string>
+    <string name="health_item_apikey">AI API Key</string>
+    <string name="health_status_ok">OK</string>
+    <string name="health_status_optional">Optional</string>
+    <string name="health_action_fix">Fix</string>
 </resources>

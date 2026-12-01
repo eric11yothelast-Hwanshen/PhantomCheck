@@ -813,7 +813,7 @@ private fun WhitelistManagementSection(
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
-                                            Switch(
+                                            com.phantom.checker.ui.components.FluidSwitch(
                                                 checked = rule.isEnabled,
                                                 onCheckedChange = { checked ->
                                                     scope.launch {

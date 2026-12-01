@@ -343,6 +343,11 @@ internal fun SettingsHomeScreen(
                         }
                     }
                 } else {
+                    // #662 常駐系統健康度橫幅（通知監聽 / Shizuku / 背景保活 / API Key，全綠自動收合）
+                    item(key = "settings_system_health") {
+                        SystemHealthBanner(settingsBusVer = settingsBusVer)
+                    }
+
                     // ── 新手建議（#590 B4，全部完成或關閉後隱藏） ──
                     val rookieState = rookieChecklist
                     if (!rookieChecklistDismissed && rookieState != null && !rookieState.allDone) {
