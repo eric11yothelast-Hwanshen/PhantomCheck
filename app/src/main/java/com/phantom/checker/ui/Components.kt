@@ -1,10 +1,20 @@
 package com.phantom.checker.ui
 
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.rememberSplineBasedDecay
+import com.phantom.checker.ui.components.PhantomSharedKeys
+import com.phantom.checker.ui.components.phantomSharedBounds
+import com.phantom.checker.ui.components.phantomSharedElement
+import com.phantom.checker.ui.components.rememberMotionEnabled
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -1289,10 +1299,12 @@ fun MessageCard(
     highlightQuery: String = "",
     hasNote: Boolean = false,
     hasTodo: Boolean = false,
+    sharedAnimatedVisibilityScope: AnimatedVisibilityScope? = null,
     modifier: Modifier = Modifier
 ) {
     val resCtx = LocalContext.current
     val ctx = LocalContext.current
+    val motionEnabled = rememberMotionEnabled()
     val isCompact = PhantomPrefs.getCardDensity(ctx) == com.phantom.checker.util.CardDensity.COMPACT
     val cardPad = if (isCompact) 8.dp else 12.dp
     val vertPad = if (isCompact) 2.dp else 4.dp
@@ -1329,6 +1341,17 @@ fun MessageCard(
                     )
                     Spacer(Modifier.width(6.dp))
                 }
+                AppIconImage(
+                    packageName = message.packageName,
+                    contentDescription = message.appLabel,
+                    size = 20.dp,
+                    modifier = Modifier.phantomSharedElement(
+                        key = PhantomSharedKeys.messageAvatar(message.id),
+                        animatedVisibilityScope = sharedAnimatedVisibilityScope,
+                        motionEnabled = motionEnabled,
+                    )
+                )
+                Spacer(Modifier.width(6.dp))
                 Text(
                     text = "[${message.appLabel}] ",
                     style = MaterialTheme.typography.labelSmall,
@@ -1470,9 +1493,16 @@ fun MessageCard(
         }
     }
 
+    val sharedCardMod = Modifier.phantomSharedBounds(
+        key = PhantomSharedKeys.messageCard(message.id),
+        animatedVisibilityScope = sharedAnimatedVisibilityScope,
+        motionEnabled = motionEnabled,
+    )
+
     if (highlightAsScam) {
         Box(
             modifier = modifier
+                .then(sharedCardMod)
                 .fillMaxWidth()
                 .padding(vertical = vertPad)
                 .animateContentSize(spring())
@@ -1494,6 +1524,7 @@ fun MessageCard(
         PhantomGlassCard(
             glassState = glassState,
             modifier = modifier
+                .then(sharedCardMod)
                 .fillMaxWidth()
                 .padding(vertical = vertPad),
             cornerRadius = 20.dp,
@@ -1910,12 +1941,23 @@ fun PhantomFullScreenSearchOverlay(
     aiQuotaHint: String = stringResource(R.string.common_s_da5adc),
     isAiSearching: Boolean = false,
     filterRow: (@Composable () -> Unit)? = null,
+    searchCapsuleSharedKey: String? = null,
     resultsContent: androidx.compose.foundation.lazy.LazyListScope.() -> Unit
 ) {
+    val motionEnabled = rememberMotionEnabled()
+    val useSharedCapsule = searchCapsuleSharedKey != null && LocalSharedTransitionScope.current != null
     androidx.compose.animation.AnimatedVisibility(
         visible = visible,
-        enter = com.phantom.checker.ui.components.PhantomMotion.SearchOverlayEnter,
-        exit = com.phantom.checker.ui.components.PhantomMotion.SearchOverlayExit
+        enter = when {
+            !motionEnabled -> EnterTransition.None
+            useSharedCapsule -> fadeIn(tween(180))
+            else -> com.phantom.checker.ui.components.PhantomMotion.SearchOverlayEnter
+        },
+        exit = when {
+            !motionEnabled -> ExitTransition.None
+            useSharedCapsule -> fadeOut(tween(140))
+            else -> com.phantom.checker.ui.components.PhantomMotion.SearchOverlayExit
+        },
     ) {
         val focusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
         LaunchedEffect(visible) {
@@ -1953,11 +1995,21 @@ fun PhantomFullScreenSearchOverlay(
                             contentDescription = stringResource(R.string.common_s_27c39c)
                         )
                     }
+                    val capsuleSharedMod = if (searchCapsuleSharedKey != null) {
+                        Modifier.phantomSharedBounds(
+                            key = searchCapsuleSharedKey,
+                            animatedVisibilityScope = this@AnimatedVisibility,
+                            motionEnabled = motionEnabled,
+                        )
+                    } else {
+                        Modifier
+                    }
                     OutlinedTextField(
                         value = query,
                         onValueChange = onQueryChange,
                         modifier = Modifier
                             .weight(1f)
+                            .then(capsuleSharedMod)
                             .focusRequester(focusRequester),
                         singleLine = true,
                         shape = RoundedCornerShape(24.dp),

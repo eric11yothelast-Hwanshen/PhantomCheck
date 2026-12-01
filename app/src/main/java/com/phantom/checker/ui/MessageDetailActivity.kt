@@ -1,6 +1,8 @@
 package com.phantom.checker.ui
 
 import com.phantom.checker.ui.components.phantomEnter
+import com.phantom.checker.ui.components.phantomSharedBounds
+import com.phantom.checker.ui.components.phantomSharedElement
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -368,6 +370,19 @@ fun MessageDetailScreen(
     ) { padding ->
         val glassState = remember { HazeState() }
 
+        val detailVisScope = com.phantom.checker.ui.components.LocalDetailAnimatedVisibilityScope.current
+        val detailMotionEnabled = com.phantom.checker.ui.components.rememberMotionEnabled()
+        val sharedCardMod = Modifier.phantomSharedBounds(
+            key = com.phantom.checker.ui.components.PhantomSharedKeys.messageCard(messageId),
+            animatedVisibilityScope = detailVisScope,
+            motionEnabled = detailMotionEnabled,
+        )
+        val sharedAvatarMod = Modifier.phantomSharedElement(
+            key = com.phantom.checker.ui.components.PhantomSharedKeys.messageAvatar(messageId),
+            animatedVisibilityScope = detailVisScope,
+            motionEnabled = detailMotionEnabled,
+        )
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -378,7 +393,9 @@ fun MessageDetailScreen(
             when {
                 isLoading -> {
                     com.phantom.checker.ui.components.MessageDetailSkeleton(
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize(),
+                        headerCardModifier = sharedCardMod,
+                        avatarModifier = sharedAvatarMod,
                     )
                 }
                 message == null -> {
@@ -407,7 +424,10 @@ fun MessageDetailScreen(
                     ) {
                         PhantomGlassCard(
                             glassState = glassState,
-                            modifier = Modifier.phantomEnter(0, key = "md_card_0").fillMaxWidth(),
+                            modifier = Modifier
+                                .then(sharedCardMod)
+                                .phantomEnter(0, key = "md_card_0")
+                                .fillMaxWidth(),
                             cornerRadius = 20.dp,
                             contentPadding = 14.dp
                         ) {
@@ -415,7 +435,8 @@ fun MessageDetailScreen(
                                 AppIconImage(
                                     packageName = msg.packageName,
                                     contentDescription = msg.appLabel,
-                                    size = 44.dp
+                                    size = 44.dp,
+                                    modifier = sharedAvatarMod,
                                 )
                                 Spacer(Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {

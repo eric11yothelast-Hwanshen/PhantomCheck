@@ -4,6 +4,9 @@ package com.phantom.checker.ui.home
 import android.content.Intent
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -1329,6 +1332,10 @@ internal fun MessagesHomeTab(
                             val m = group.primary
                             val checked = m.id in selectedIds
                             val msgTags = messageTagsMap[m.id].orEmpty()
+                            val activeOverlayMessageId = com.phantom.checker.ui.components.LocalActiveOverlayMessageId.current
+                            val sharedMotionOn = com.phantom.checker.ui.components.rememberMotionEnabled()
+                            val density = androidx.compose.ui.platform.LocalDensity.current
+                            var lastCardHeightPx by remember(m.id) { mutableIntStateOf(0) }
                             val rowContent: @Composable () -> Unit = {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -1341,23 +1348,65 @@ internal fun MessagesHomeTab(
                                         )
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
-                                        MessageCard(
-                                            message = m,
-                                            glassState = glassState,
-                                            highlightAsScam = m.riskLabel == "scam",
-                                            hasNote = m.id in notedMsgIds,
-                                            hasTodo = m.id in todoedMsgIds,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .combinedClickable(
-                                                    onClick = {
-                                                        if (isMultiSelectMode) onToggleSelect(m.id) else onOpenMessageDetail(m)
-                                                    },
-                                                    onLongClick = {
-                                                        if (!isMultiSelectMode) onLongPressMessage(m)
+                                        if (isMultiSelectMode) {
+                                            MessageCard(
+                                                message = m,
+                                                glassState = glassState,
+                                                highlightAsScam = m.riskLabel == "scam",
+                                                hasNote = m.id in notedMsgIds,
+                                                hasTodo = m.id in todoedMsgIds,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .combinedClickable(
+                                                        onClick = { onToggleSelect(m.id) },
+                                                        onLongClick = {}
+                                                    )
+                                            )
+                                        } else {
+                                            androidx.compose.animation.AnimatedContent(
+                                                targetState = activeOverlayMessageId == m.id,
+                                                transitionSpec = {
+                                                    if (sharedMotionOn) {
+                                                        androidx.compose.animation.fadeIn(
+                                                            androidx.compose.animation.core.tween(180)
+                                                        ) togetherWith androidx.compose.animation.fadeOut(
+                                                            androidx.compose.animation.core.tween(140)
+                                                        )
+                                                    } else {
+                                                        androidx.compose.animation.EnterTransition.None togetherWith
+                                                            androidx.compose.animation.ExitTransition.None
                                                     }
-                                                )
-                                        )
+                                                },
+                                                label = "msg_card_shared_${m.id}",
+                                            ) { isInOverlay ->
+                                                if (!isInOverlay) {
+                                                    MessageCard(
+                                                        message = m,
+                                                        glassState = glassState,
+                                                        highlightAsScam = m.riskLabel == "scam",
+                                                        hasNote = m.id in notedMsgIds,
+                                                        hasTodo = m.id in todoedMsgIds,
+                                                        sharedAnimatedVisibilityScope = this@AnimatedContent,
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .onSizeChanged {
+                                                                if (it.height > 0) lastCardHeightPx = it.height
+                                                            }
+                                                            .combinedClickable(
+                                                                onClick = { onOpenMessageDetail(m) },
+                                                                onLongClick = { onLongPressMessage(m) }
+                                                            )
+                                                    )
+                                                } else {
+                                                    val placeholderH = with(density) { lastCardHeightPx.toDp() }
+                                                    Spacer(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .height(placeholderH.coerceAtLeast(72.dp))
+                                                    )
+                                                }
+                                            }
+                                        }
                                         if (msgTags.isNotEmpty()) {
                                             MessageTagChipRow(
                                                 tags = msgTags,

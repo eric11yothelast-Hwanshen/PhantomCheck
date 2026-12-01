@@ -239,6 +239,7 @@ internal fun PhantomGlobalSearchOverlay(
         onQueryChange = onQueryChange,
         onDismiss = onDismiss,
         placeholder = stringResource(R.string.search_s_c3aa57),
+        searchCapsuleSharedKey = com.phantom.checker.ui.components.PhantomSharedKeys.GLOBAL_SEARCH_CAPSULE,
         onAiSemanticSearch = if (selectedScope == GlobalSearchScope.MESSAGES && trimmedQuery.isNotEmpty()) {
             {
                 UiLayoutPrefs.recordRecentSearch(appCtx, trimmedQuery)

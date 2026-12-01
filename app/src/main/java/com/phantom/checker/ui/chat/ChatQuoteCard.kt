@@ -1,6 +1,13 @@
 package com.phantom.checker.ui.chat
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,14 +53,19 @@ import com.phantom.checker.ui.MessageDetailActivity
 import com.phantom.checker.ui.components.GlassTier
 import com.phantom.checker.ui.components.PhantomChevron
 import com.phantom.checker.ui.components.PhantomMotion
+import com.phantom.checker.ui.components.PhantomSharedKeys
 import com.phantom.checker.ui.components.innerGlowBorder
+import com.phantom.checker.ui.components.phantomSharedBounds
 import com.phantom.checker.ui.components.pressableScale
+import com.phantom.checker.ui.components.rememberMotionEnabled
 import com.phantom.checker.ui.phantomSemantic
+import com.phantom.checker.util.PhantomPrefs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
  * Collapsible thumbnail quote strip for AI chat messages referencing local MessageEntity IDs.
+ * Supports sharedBounds expansion from a compact quote thumbnail card into an inline preview card.
  */
 @Composable
 fun ChatReferencedQuotesStrip(
@@ -74,12 +87,16 @@ fun ChatReferencedQuotesStrip(
     val semantic = MaterialTheme.colorScheme.phantomSemantic
     val highContrast = LocalHighContrast.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val motionEnabled = rememberMotionEnabled()
 
     var expanded by remember(messageKey) { mutableStateOf(false) }
+    var previewQuoteId by remember(messageKey) { mutableStateOf<Long?>(null) }
     var messages by remember(ids) { mutableStateOf<List<MessageEntity>>(emptyList()) }
 
     LaunchedEffect(expanded, ids) {
-        if (expanded && messages.isEmpty()) {
+        if (!expanded) {
+            previewQuoteId = null
+        } else if (messages.isEmpty()) {
             messages = withContext(Dispatchers.IO) {
                 runCatching {
                     val byId = AppDatabaseHolder.db(ctx.applicationContext)
@@ -133,72 +150,189 @@ fun ChatReferencedQuotesStrip(
 
         AnimatedVisibility(
             visible = expanded,
-            enter = PhantomMotion.ExpandEnter,
-            exit = PhantomMotion.ExpandExit,
+            enter = if (motionEnabled) PhantomMotion.ExpandEnter else EnterTransition.None,
+            exit = if (motionEnabled) PhantomMotion.ExpandExit else ExitTransition.None,
         ) {
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(vertical = 2.dp),
-            ) {
-                items(messages, key = { it.id }) { msg ->
-                    val cardShape = RoundedCornerShape(14.dp)
+            val previewMsg = remember(previewQuoteId, messages) {
+                previewQuoteId?.let { targetId -> messages.firstOrNull { it.id == targetId } }
+            }
+            AnimatedContent(
+                targetState = previewMsg,
+                transitionSpec = {
+                    if (motionEnabled) {
+                        fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+                    } else {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    }
+                },
+                label = "chat_quote_preview_$messageKey",
+            ) { activePreview ->
+                if (activePreview == null) {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(vertical = 2.dp),
+                    ) {
+                        items(messages, key = { it.id }) { msg ->
+                            val cardShape = RoundedCornerShape(14.dp)
+                            Surface(
+                                shape = cardShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier
+                                    .phantomSharedBounds(
+                                        key = PhantomSharedKeys.quoteCard(messageKey, msg.id),
+                                        animatedVisibilityScope = this@AnimatedContent,
+                                        motionEnabled = motionEnabled,
+                                    )
+                                    .width(200.dp)
+                                    .height(64.dp)
+                                    .pressableScale(0.96f)
+                                    .clip(cardShape)
+                                    .then(
+                                        if (highContrast) {
+                                            Modifier.border(1.dp, MaterialTheme.colorScheme.outline, cardShape)
+                                        } else {
+                                            Modifier.innerGlowBorder(cornerRadius = 14.dp, isDark = isDark, tier = GlassTier.SURFACE)
+                                        }
+                                    )
+                                    .clickable {
+                                        previewQuoteId = msg.id
+                                    },
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(14.dp)
+                                                .clip(CircleShape)
+                                                .background(semantic.brandPrimaryContainer),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = msg.appLabel.take(1).uppercase(),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = semantic.brandPrimary,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                        }
+                                        Text(
+                                            text = msg.sender.ifBlank { msg.appLabel },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Text(
+                                        text = msg.content,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    val expandedShape = RoundedCornerShape(16.dp)
+                    val timeStr = remember(activePreview.timestamp) {
+                        PhantomPrefs.formatMessageTime(ctx, activePreview.timestamp, includeDate = true)
+                    }
                     Surface(
-                        shape = cardShape,
+                        shape = expandedShape,
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier
-                            .width(200.dp)
-                            .height(64.dp)
-                            .pressableScale(0.96f)
-                            .clip(cardShape)
+                            .phantomSharedBounds(
+                                key = PhantomSharedKeys.quoteCard(messageKey, activePreview.id),
+                                animatedVisibilityScope = this@AnimatedContent,
+                                motionEnabled = motionEnabled,
+                            )
+                            .fillMaxWidth()
+                            .clip(expandedShape)
                             .then(
                                 if (highContrast) {
-                                    Modifier.border(1.dp, MaterialTheme.colorScheme.outline, cardShape)
+                                    Modifier.border(1.dp, MaterialTheme.colorScheme.outline, expandedShape)
                                 } else {
-                                    Modifier.innerGlowBorder(cornerRadius = 14.dp, isDark = isDark, tier = GlassTier.SURFACE)
+                                    Modifier.innerGlowBorder(cornerRadius = 16.dp, isDark = isDark, tier = GlassTier.SURFACE)
                                 }
                             )
-                            .clickable {
-                                ctx.startActivity(MessageDetailActivity.createIntent(ctx, msg.id))
-                            },
+                            .clickable { previewQuoteId = null },
                     ) {
                         Column(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Row(
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(14.dp)
-                                        .clip(CircleShape)
-                                        .background(semantic.brandPrimaryContainer),
-                                    contentAlignment = Alignment.Center,
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.weight(1f),
                                 ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .clip(CircleShape)
+                                            .background(semantic.brandPrimaryContainer),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = activePreview.appLabel.take(1).uppercase(),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = semantic.brandPrimary,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
                                     Text(
-                                        text = msg.appLabel.take(1).uppercase(),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = semantic.brandPrimary,
-                                        fontWeight = FontWeight.Bold,
+                                        text = activePreview.sender.ifBlank { activePreview.appLabel },
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                                 Text(
-                                    text = msg.sender.ifBlank { msg.appLabel },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                                    text = timeStr,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                             Text(
-                                text = msg.content,
+                                text = activePreview.content,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 6,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                TextButton(onClick = { previewQuoteId = null }) {
+                                    Text(stringResource(R.string.common_close))
+                                }
+                                TextButton(
+                                    onClick = {
+                                        ctx.startActivity(MessageDetailActivity.createIntent(ctx, activePreview.id))
+                                    }
+                                ) {
+                                    Text(stringResource(R.string.detail_s_0c5f2b))
+                                }
+                            }
                         }
                     }
                 }
@@ -206,3 +340,4 @@ fun ChatReferencedQuotesStrip(
         }
     }
 }
+

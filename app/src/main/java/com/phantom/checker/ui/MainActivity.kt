@@ -5,7 +5,12 @@ import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.togetherWith
+import com.phantom.checker.ui.components.LocalActiveOverlayMessageId
+import com.phantom.checker.ui.components.LocalDetailAnimatedVisibilityScope
 import com.phantom.checker.ui.components.PhantomMotion
+import com.phantom.checker.ui.components.PhantomSharedKeys
+import com.phantom.checker.ui.components.phantomSharedBounds
+import com.phantom.checker.ui.components.rememberMotionEnabled
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -2034,6 +2039,9 @@ private fun PhantomCheckApp(
             glassState = glassState,
             modifier = Modifier.fillMaxSize()
         ) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            LocalActiveOverlayMessageId provides overlayMessageId
+        ) {
         Row(modifier = Modifier.fillMaxSize()) {
             // D7：大螢幕（≥600dp）導覽軌取代底欄
             if (isExpandedWidth && !isMultiSelectMode) {
@@ -2098,52 +2106,100 @@ private fun PhantomCheckApp(
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(Modifier.width(4.dp))
+                    val searchMotionOn = rememberMotionEnabled()
                     if (screenWidthDp >= 360) {
-                        Surface(
-                            onClick = { showSearchBar = true },
-                            shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
+                        AnimatedContent(
+                            targetState = showSearchBar,
                             modifier = Modifier
                                 .weight(1f)
                                 .height(40.dp)
-                                .widthIn(min = 120.dp)
-                                .onGloballyPositioned { coords ->
-                                    targetBounds = targetBounds + (OnboardingTargets.SEARCH_PILL to coords.boundsInRoot())
+                                .widthIn(min = 120.dp),
+                            transitionSpec = {
+                                if (searchMotionOn) {
+                                    fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+                                } else {
+                                    androidx.compose.animation.EnterTransition.None togetherWith
+                                        androidx.compose.animation.ExitTransition.None
                                 }
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Search,
-                                    contentDescription = stringResource(R.string.common_open_global_search),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = if (searchQuery.isNotBlank()) searchQuery else stringResource(R.string.main_s_b11f3c),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = if (searchQuery.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                            },
+                            label = "search_capsule_shared",
+                        ) { isSearchOpen ->
+                            if (!isSearchOpen) {
+                                Surface(
+                                    onClick = { showSearchBar = true },
+                                    shape = RoundedCornerShape(50),
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    modifier = Modifier
+                                        .phantomSharedBounds(
+                                            key = PhantomSharedKeys.GLOBAL_SEARCH_CAPSULE,
+                                            animatedVisibilityScope = this@AnimatedContent,
+                                            motionEnabled = searchMotionOn,
+                                        )
+                                        .fillMaxSize()
+                                        .onGloballyPositioned { coords ->
+                                            targetBounds = targetBounds + (OnboardingTargets.SEARCH_PILL to coords.boundsInRoot())
+                                        }
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(horizontal = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Search,
+                                            contentDescription = stringResource(R.string.common_open_global_search),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Text(
+                                            text = if (searchQuery.isNotBlank()) searchQuery else stringResource(R.string.main_s_b11f3c),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = if (searchQuery.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            } else {
+                                Spacer(Modifier.fillMaxSize())
                             }
                         }
                     } else {
                         Spacer(Modifier.weight(1f))
-                        IconButton(
-                            onClick = { showSearchBar = true },
-                            modifier = Modifier
-                                .size(AuroraTokens.MinTouchTarget)
-                                .onGloballyPositioned { coords ->
-                                    targetBounds = targetBounds + (OnboardingTargets.SEARCH_PILL to coords.boundsInRoot())
+                        AnimatedContent(
+                            targetState = showSearchBar,
+                            modifier = Modifier.size(AuroraTokens.MinTouchTarget),
+                            transitionSpec = {
+                                if (searchMotionOn) {
+                                    fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+                                } else {
+                                    androidx.compose.animation.EnterTransition.None togetherWith
+                                        androidx.compose.animation.ExitTransition.None
                                 }
-                        ) {
-                            Icon(Icons.Default.Search, contentDescription = stringResource(R.string.common_open_global_search))
+                            },
+                            label = "search_icon_shared",
+                        ) { isSearchOpen ->
+                            if (!isSearchOpen) {
+                                IconButton(
+                                    onClick = { showSearchBar = true },
+                                    modifier = Modifier
+                                        .phantomSharedBounds(
+                                            key = PhantomSharedKeys.GLOBAL_SEARCH_CAPSULE,
+                                            animatedVisibilityScope = this@AnimatedContent,
+                                            motionEnabled = searchMotionOn,
+                                        )
+                                        .size(AuroraTokens.MinTouchTarget)
+                                        .onGloballyPositioned { coords ->
+                                            targetBounds = targetBounds + (OnboardingTargets.SEARCH_PILL to coords.boundsInRoot())
+                                        }
+                                ) {
+                                    Icon(Icons.Default.Search, contentDescription = stringResource(R.string.common_open_global_search))
+                                }
+                            } else {
+                                Spacer(Modifier.size(AuroraTokens.MinTouchTarget))
+                            }
                         }
                     }
                     Box {
@@ -2614,6 +2670,7 @@ private fun PhantomCheckApp(
             }
         }
         }
+        }
     }
 
         com.phantom.checker.ui.home.ActionCenterBottomSheet(
@@ -2712,42 +2769,35 @@ private fun PhantomCheckApp(
             )
         }
 
-        // #662 D2-A：同 Activity 內 MessageDetailOverlay（卡片放大平滑轉場，ANIMATOR_DURATION_SCALE=0 即刻退場）
-        val detailMotionOn = com.phantom.checker.ui.components.rememberMotionEnabled()
+        // #668 / #662 D2-A：同 Activity 內 MessageDetailOverlay（真 SharedTransitionLayout 頭像＋卡片共享元素轉場；ANIMATOR_DURATION_SCALE=0 直接 snap() 靜態跳轉）
+        val detailMotionOn = rememberMotionEnabled()
+        var lastOverlayMessageId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Long?>(null) }
+        if (overlayMessageId != null) {
+            lastOverlayMessageId = overlayMessageId
+        }
         androidx.activity.compose.BackHandler(enabled = overlayMessageId != null) {
             overlayMessageId = null
         }
         AnimatedVisibility(
             visible = overlayMessageId != null,
-            enter = if (detailMotionOn) {
-                fadeIn(tween(200, easing = PhantomMotion.EmphasizedDecelerate)) +
-                    androidx.compose.animation.scaleIn(
-                        initialScale = 0.94f,
-                        animationSpec = androidx.compose.animation.core.spring(
-                            dampingRatio = 0.85f,
-                            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
-                        )
-                    )
-            } else androidx.compose.animation.EnterTransition.None,
-            exit = if (detailMotionOn) {
-                fadeOut(tween(150, easing = PhantomMotion.EmphasizedAccelerate)) +
-                    androidx.compose.animation.scaleOut(
-                        targetScale = 0.96f,
-                        animationSpec = tween(150)
-                    )
-            } else androidx.compose.animation.ExitTransition.None,
+            enter = if (detailMotionOn) fadeIn(tween(180)) else androidx.compose.animation.EnterTransition.None,
+            exit = if (detailMotionOn) fadeOut(tween(140)) else androidx.compose.animation.ExitTransition.None,
             modifier = Modifier.fillMaxSize(),
         ) {
-            val activeId = overlayMessageId
+            val activeId = overlayMessageId ?: lastOverlayMessageId
             if (activeId != null) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background,
+                androidx.compose.runtime.CompositionLocalProvider(
+                    LocalDetailAnimatedVisibilityScope provides this@AnimatedVisibility
                 ) {
-                    MessageDetailScreen(
-                        messageId = activeId,
-                        onBack = { overlayMessageId = null },
-                    )
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        MessageDetailScreen(
+                            messageId = activeId,
+                            onBack = { overlayMessageId = null },
+                        )
+                    }
                 }
             }
         }

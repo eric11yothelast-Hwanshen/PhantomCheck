@@ -210,6 +210,8 @@ fun BentoGridSkeleton(
 @Composable
 fun MessageDetailSkeleton(
     modifier: Modifier = Modifier,
+    headerCardModifier: Modifier = Modifier,
+    avatarModifier: Modifier = Modifier,
 ) {
     val shimmer = rememberShimmerProgress()
     val provider = { shimmer.value }
@@ -221,11 +223,14 @@ fun MessageDetailSkeleton(
     ) {
         // Header card skeleton
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .then(headerCardModifier)
+                .fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
+                    .then(avatarModifier)
                     .size(48.dp)
                     .clip(CircleShape)
                     .phantomShimmer(progressProvider = provider),
