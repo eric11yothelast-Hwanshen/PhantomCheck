@@ -72,8 +72,16 @@ object ScheduledActionEngine {
         "\\b(every\\s+day|daily|every\\s+week|weekly|every\\s+month|monthly|schedule\\s+(a\\s+)?(daily|weekly|monthly|recurring|task|action|summary|briefing|digest|report))\\b",
         RegexOption.IGNORE_CASE
     )
+    private val SCHEDULE_VERB_REGEX = Regex(
+        "(排程|提醒我|固定|幫我(?:查|整理|摘要|回顧|彙整|分析))|\\b(schedule|remind\\s+me|give\\s+me|briefing|digest|summary|summarize|report)\\b",
+        RegexOption.IGNORE_CASE
+    )
+    private val ACTIONABLE_SEMANTIC_REGEX = Regex(
+        "(新聞|摘要|天氣|報告|整理|彙整|分析|回顧|簡報|查)|\\b(news|weather|briefing|digest|summary|summarize|report)\\b",
+        RegexOption.IGNORE_CASE
+    )
     private val ONCE_SCHEDULE_TRIGGER = Regex(
-        "(明天|後天|今晚|今天晚上|下週|下周).*(給我|幫我查|整理|摘要|新聞|報告|彙整|分析|提醒我查|summarize|news|briefing|report|digest)",
+        "(明天|後天|今晚|今天晚上|下週|下周|\\btomorrow\\b).*(排程|提醒我|幫我(?:查|整理|摘要|回顧|彙整|分析)|新聞|摘要|天氣|報告|整理|彙整|分析|回顧|簡報|\\b(?:schedule|remind\\s+me|briefing|digest|summary|summarize|report|news|weather)\\b)",
         RegexOption.IGNORE_CASE
     )
     private val TIME_HHMM_REGEX = Regex("(?:早上|上午|清晨|中午|下午|傍晚|晚上|晚間|凌晨)?\\s*(\\d{1,2})\\s*[:：點点時时]\\s*(\\d{1,2}|半)?\\s*(am|pm)?", RegexOption.IGNORE_CASE)
@@ -83,7 +91,8 @@ object ScheduledActionEngine {
     private val MONTHDAY_EN_REGEX = Regex("\\b(?:on\\s+the\\s+)?(\\d{1,2})(?:st|nd|rd|th)?\\s+of\\s+(?:every|each)\\s+month\\b", RegexOption.IGNORE_CASE)
 
     /**
-     * 嚴格意圖閘門：僅使用者明確要求排程例行/定時任務時才嘗試解析；一般閒聊直接回傳 [ParseResult.NotScheduleIntent]。
+     * 嚴格意圖閘門（#659 / #665）：僅使用者明確要求排程例行/定時任務時才嘗試解析；一般閒聊直接回傳 [ParseResult.NotScheduleIntent]。
+     * Recurring 週期詞必須同時滿足（明確排程動詞）或（具體時刻＋可執行動作語意），僅週期詞＋泛時間詞一律 NotScheduleIntent。
      */
     fun parseNaturalScheduleIntent(
         rawQuery: String,
@@ -92,7 +101,11 @@ object ScheduledActionEngine {
     ): ParseResult {
         val query = rawQuery.trim()
         if (query.length < 4) return ParseResult.NotScheduleIntent
-        val matchedRecurring = SCHEDULE_TRIGGER_ZH.containsMatchIn(query) || SCHEDULE_TRIGGER_EN.containsMatchIn(query)
+        val matchedRecurringKeyword = SCHEDULE_TRIGGER_ZH.containsMatchIn(query) || SCHEDULE_TRIGGER_EN.containsMatchIn(query)
+        val hasExplicitTime = TIME_HHMM_REGEX.containsMatchIn(query)
+        val hasScheduleVerb = SCHEDULE_VERB_REGEX.containsMatchIn(query)
+        val hasActionableSemantic = ACTIONABLE_SEMANTIC_REGEX.containsMatchIn(query)
+        val matchedRecurring = matchedRecurringKeyword && (hasScheduleVerb || (hasExplicitTime && hasActionableSemantic))
         val matchedOnce = ONCE_SCHEDULE_TRIGGER.containsMatchIn(query)
         if (!matchedRecurring && !matchedOnce) return ParseResult.NotScheduleIntent
 

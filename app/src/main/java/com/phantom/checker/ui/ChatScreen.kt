@@ -648,7 +648,7 @@ fun ChatAssistantTab(
                 com.phantom.checker.util.GoalEngine.detectGoalCandidate(appCtx, displayUserText)?.let { cand ->
                     pendingGoalCandidate = sessionId to cand
                 }
-                // #659 自然語言排程任務偵測（僅明確意圖觸發；解析成功彈確認卡不自動建立，解析失敗誠實拒絕）
+                // #659 / #665 自然語言排程任務偵測（僅明確意圖觸發；解析成功彈確認卡不自動建立，解析失敗靜默落回正常 AI 對話不吞題）
                 if (attachedImage == null && !isViewingProactiveRoom) {
                     when (val schedRes = com.phantom.checker.service.ScheduledActionEngine.parseNaturalScheduleIntent(query)) {
                         is com.phantom.checker.service.ScheduledActionEngine.ParseResult.Parsed -> {
@@ -668,22 +668,7 @@ fun ChatAssistantTab(
                             streamingJob = null
                             return@launch
                         }
-                        is com.phantom.checker.service.ScheduledActionEngine.ParseResult.ParseFailed -> {
-                            withContext(Dispatchers.IO) {
-                                db.chatDao().insertMessage(
-                                    ChatMessageEntity(
-                                        sessionId = sessionId,
-                                        role = ChatMessageEntity.ROLE_ASSISTANT,
-                                        content = resCtx.getString(R.string.scheduled_parse_failed_reply),
-                                        createdAt = System.currentTimeMillis()
-                                    )
-                                )
-                            }
-                            loadMessages(sessionId)
-                            isSending = false
-                            streamingJob = null
-                            return@launch
-                        }
+                        is com.phantom.checker.service.ScheduledActionEngine.ParseResult.ParseFailed -> Unit
                         com.phantom.checker.service.ScheduledActionEngine.ParseResult.NotScheduleIntent -> Unit
                     }
                 }
