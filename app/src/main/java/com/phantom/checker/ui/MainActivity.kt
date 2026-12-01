@@ -791,9 +791,13 @@ private fun PhantomCheckApp(
     LaunchedEffect(selectedTab, insightSubTab, searchQuery, activeFilter, refreshTrigger) {
         val q = searchQuery.trim()
         val now = System.currentTimeMillis()
-        val filterChanged = lastLoadedFilter != activeFilter
+        val filterChanged = selectedTab == MainTab.MESSAGES && lastLoadedFilter != activeFilter
         val refreshChanged = lastLoadedRefreshTrigger != refreshTrigger
-        if (q.isEmpty() && !filterChanged && !refreshChanged && !(selectedTab == MainTab.INSIGHT && insightSubTab == InsightSubTab.STATS)) {
+        val unreadListDesynced = selectedTab == MainTab.MESSAGES &&
+            activeFilter == MessageFilter.Unread &&
+            unreadCount > 0 &&
+            filteredMessages.isEmpty()
+        if (q.isEmpty() && !filterChanged && !refreshChanged && !unreadListDesynced && !(selectedTab == MainTab.INSIGHT && insightSubTab == InsightSubTab.STATS)) {
             val lastMs = tabLastLoadedMs[selectedTab] ?: 0L
             if (now - lastMs < 15_000L) {
                 isLoading = false
@@ -1066,9 +1070,18 @@ private fun PhantomCheckApp(
             MainLoadSnapshot.NoOp -> Unit
         }
         if (q.isEmpty()) {
-            tabLastLoadedMs[selectedTab] = System.currentTimeMillis()
-            lastLoadedFilter = activeFilter
-            lastLoadedRefreshTrigger = refreshTrigger
+            when (loadSnapshot) {
+                is MainLoadSnapshot.MessagesAll,
+                is MainLoadSnapshot.MessagesFiltered -> {
+                    tabLastLoadedMs[selectedTab] = System.currentTimeMillis()
+                    lastLoadedFilter = activeFilter
+                    lastLoadedRefreshTrigger = refreshTrigger
+                }
+                is MainLoadSnapshot.Stats -> {
+                    tabLastLoadedMs[selectedTab] = System.currentTimeMillis()
+                }
+                else -> Unit
+            }
         }
         isLoading = false
     }
@@ -2261,7 +2274,15 @@ private fun PhantomCheckApp(
                             if (!isMultiSelectMode) selectedMessageIds = emptySet()
                         },
                         onToggleSelect = toggleSelection,
-                        onSelectFilter = { f -> activeFilter = f },
+                        onSelectFilter = { f ->
+                            if (f != activeFilter) {
+                                activeFilter = f
+                                isLoading = true
+                                if (f != MessageFilter.All) {
+                                    filteredMessages = emptyList()
+                                }
+                            }
+                        },
                         onOpenTagPicker = {
                             tagPickerQuery = ""
                             showTagPickerSheet = true

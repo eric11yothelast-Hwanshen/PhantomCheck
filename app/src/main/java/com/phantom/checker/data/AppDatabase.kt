@@ -337,7 +337,7 @@ interface MessageDao {
     @Query("SELECT * FROM messages ORDER BY timestamp DESC LIMIT :limit OFFSET :offset")
     suspend fun paged(limit: Int, offset: Int): List<MessageEntity>
 
-    @Query("SELECT * FROM messages WHERE isRead = 0 ORDER BY timestamp DESC LIMIT :limit OFFSET :offset")
+    @Query("SELECT * FROM messages WHERE isOwn = 0 AND isRead = 0 ORDER BY timestamp DESC LIMIT :limit OFFSET :offset")
     suspend fun unreadPaged(limit: Int, offset: Int): List<MessageEntity>
 
     @Query("SELECT * FROM messages WHERE isStarred = 1 ORDER BY timestamp DESC LIMIT :limit OFFSET :offset")
