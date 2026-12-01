@@ -70,6 +70,7 @@ class BootReceiver : BroadcastReceiver() {
                     }
                 }
                 TaskTemplateScheduler.rescheduleAllEnabled(appCtx)
+                runCatching { ScheduledActionEngine.syncAll(appCtx) }
 
                 notifyIfListenerDisabled(appCtx)
             } catch (e: CancellationException) {

@@ -117,6 +117,7 @@ object DbDowngradeHelper {
                         TAG,
                         "資料庫版本 $current 超出 #651/#654 降級修復範圍（> $HIGHEST_UPGRADED_VERSION），維持原樣"
                     )
+                    !isLegacyRolledBackV6Schema(db) -> Unit // #659/#660 新版 v26/v27 schema，維持原樣
                     else -> {
                         downgrade(db)
                         Log.i(TAG, "Room 資料庫已由 $current 降級至 $TARGET_VERSION（#651/#654，資料保留）")
@@ -128,6 +129,23 @@ object DbDowngradeHelper {
             Log.e(TAG, "Room 資料庫降級失敗（放行原樣開啟）", t)
         }
     }
+
+    /** 僅當資料庫仍含舊回退版 v6.0.0 殘留結構（task_template v6 欄或 scheduled_sends 表）且尚未建立新版表時才降級。 */
+    private fun isLegacyRolledBackV6Schema(db: SQLiteDatabase): Boolean {
+        val hasScheduledActions = tableExists(db, "scheduled_actions")
+        val hasScheduledReplies = tableExists(db, "scheduled_replies")
+        if (hasScheduledActions || hasScheduledReplies) return false
+        val hasLegacyTable = tableExists(db, "scheduled_sends")
+        val taskCols = tableColumns(db, "task_template")
+        val hasLegacyCols = TASK_TEMPLATE_V6_COLUMNS.any { it in taskCols }
+        return hasLegacyTable || hasLegacyCols
+    }
+
+    private fun tableExists(db: SQLiteDatabase, tableName: String): Boolean =
+        db.rawQuery(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=? LIMIT 1",
+            arrayOf(tableName)
+        ).use { it.moveToFirst() }
 
     private fun readUserVersion(db: SQLiteDatabase): Int =
         db.rawQuery("PRAGMA user_version", null).use { cursor ->

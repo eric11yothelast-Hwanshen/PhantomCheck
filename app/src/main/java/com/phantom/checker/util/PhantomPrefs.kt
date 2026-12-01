@@ -3296,6 +3296,16 @@ private const val KEY_EXPANDED_SUBCARDS = "settings_expanded_subcards"
 
     fun getClipboardMaxChars(ctx: Context): Int =
         prefs(ctx).getInt("cross_end_clipboard_max_chars", 5000).coerceIn(500, 5000)
+
+    // ---- #659 Scheduled Actions global network toggle (default ON) ----
+
+    fun isScheduledActionsNetworkEnabled(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("scheduled_actions_network_enabled", true)
+
+    fun setScheduledActionsNetworkEnabled(ctx: Context, enabled: Boolean) {
+        prefs(ctx).edit().putBoolean("scheduled_actions_network_enabled", enabled).apply()
+        PhantomSettingsBus.notifyChanged()
+    }
 }
 
 

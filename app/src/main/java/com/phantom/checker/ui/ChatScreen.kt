@@ -300,6 +300,17 @@ fun ChatAssistantTab(
     var lastSentQuotes by remember {
         mutableStateOf<List<com.phantom.checker.shared.QuotePromptItem>>(emptyList())
     }
+    // #659 Gemini 式排程任務面板與自然語言確認卡狀態
+    var showScheduledActionsSheet by remember { mutableStateOf(false) }
+    var pendingScheduleDraft by remember {
+        mutableStateOf<com.phantom.checker.service.ScheduledActionEngine.Draft?>(null)
+    }
+    val scheduledActionsList by remember(appCtx) {
+        AppDatabaseHolder.db(appCtx).scheduledActionDao().observeAll()
+    }.collectAsState(initial = emptyList())
+    val activeScheduledCount = remember(scheduledActionsList) {
+        scheduledActionsList.count { it.isEnabled }
+    }
     LaunchedEffect(initialQuotes) {
         if (initialQuotes.isNotEmpty()) {
             pendingQuotes = initialQuotes
@@ -636,6 +647,45 @@ fun ChatAssistantTab(
                 refreshSessionsOnly()
                 com.phantom.checker.util.GoalEngine.detectGoalCandidate(appCtx, displayUserText)?.let { cand ->
                     pendingGoalCandidate = sessionId to cand
+                }
+                // #659 自然語言排程任務偵測（僅明確意圖觸發；解析成功彈確認卡不自動建立，解析失敗誠實拒絕）
+                if (attachedImage == null && !isViewingProactiveRoom) {
+                    when (val schedRes = com.phantom.checker.service.ScheduledActionEngine.parseNaturalScheduleIntent(query)) {
+                        is com.phantom.checker.service.ScheduledActionEngine.ParseResult.Parsed -> {
+                            pendingScheduleDraft = schedRes.draft
+                            withContext(Dispatchers.IO) {
+                                db.chatDao().insertMessage(
+                                    ChatMessageEntity(
+                                        sessionId = sessionId,
+                                        role = ChatMessageEntity.ROLE_ASSISTANT,
+                                        content = resCtx.getString(R.string.scheduled_parse_confirm_reply),
+                                        createdAt = System.currentTimeMillis()
+                                    )
+                                )
+                            }
+                            loadMessages(sessionId)
+                            isSending = false
+                            streamingJob = null
+                            return@launch
+                        }
+                        is com.phantom.checker.service.ScheduledActionEngine.ParseResult.ParseFailed -> {
+                            withContext(Dispatchers.IO) {
+                                db.chatDao().insertMessage(
+                                    ChatMessageEntity(
+                                        sessionId = sessionId,
+                                        role = ChatMessageEntity.ROLE_ASSISTANT,
+                                        content = resCtx.getString(R.string.scheduled_parse_failed_reply),
+                                        createdAt = System.currentTimeMillis()
+                                    )
+                                )
+                            }
+                            loadMessages(sessionId)
+                            isSending = false
+                            streamingJob = null
+                            return@launch
+                        }
+                        com.phantom.checker.service.ScheduledActionEngine.ParseResult.NotScheduleIntent -> Unit
+                    }
                 }
             }
 
@@ -3110,6 +3160,85 @@ fun ChatAssistantTab(
                     }
                 }
             }
+
+            // #659 Gemini 式「排程」入口按鈕（位於主動訊息按鈕右側）
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = com.phantom.checker.ui.phantomSurfaceAlpha(0.55f)),
+                border = BorderStroke(
+                    width = 0.75.dp,
+                    color = if (activeScheduledCount > 0) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                    } else {
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                    }
+                ),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable { showScheduledActionsSheet = true }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.scheduled_actions_btn),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1
+                    )
+                    if (activeScheduledCount > 0) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary
+                        ) {
+                            Text(
+                                text = activeScheduledCount.toString(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // #659 自然語言排程確認卡（必經使用者確認才寫入 DB 與排程鬧鐘）
+        pendingScheduleDraft?.let { draft ->
+            com.phantom.checker.ui.chat.ScheduledActionConfirmCard(
+                draft = draft,
+                onConfirm = { confirmedDraft ->
+                    pendingScheduleDraft = null
+                    scope.launch {
+                        com.phantom.checker.service.ScheduledActionEngine.createAction(appCtx, confirmedDraft)
+                            .onSuccess { created ->
+                                onShowMessage(
+                                    resCtx.getString(R.string.scheduled_created_toast, created.title)
+                                )
+                            }
+                            .onFailure {
+                                onShowMessage(
+                                    resCtx.getString(
+                                        R.string.scheduled_limit_reached,
+                                        com.phantom.checker.service.ScheduledActionEngine.MAX_ACTIONS
+                                    )
+                                )
+                            }
+                    }
+                },
+                onDismiss = { pendingScheduleDraft = null }
+            )
+        }
+
+        if (showScheduledActionsSheet) {
+            com.phantom.checker.ui.chat.ScheduledActionsSheet(
+                onDismiss = { showScheduledActionsSheet = false },
+                onFeedback = { msg -> onShowMessage(msg) }
+            )
         }
 
         // #366 / #407 單一對話框連續性：壓縮錨點（點擊展開全文或帶入對話，過期自動消失）＋未決事項膠囊列（至多 3 顆，無未決不佔位）

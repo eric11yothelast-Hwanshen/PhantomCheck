@@ -2180,9 +2180,10 @@ interface GroupReportDao {
         GoalProgressEntity::class,
         WatchTopicEntity::class,
         GroupReportTargetEntity::class,
-        GroupReportEntity::class
+        GroupReportEntity::class,
+        ScheduledActionEntity::class
     ],
-    version = 25,
+    version = 26,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -2208,6 +2209,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun goalDao(): GoalDao
     abstract fun watchTopicDao(): WatchTopicDao
     abstract fun groupReportDao(): GroupReportDao
+    abstract fun scheduledActionDao(): ScheduledActionDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -2741,5 +2743,96 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE `chat_messages` ADD COLUMN `referencedMessageIds` TEXT NOT NULL DEFAULT ''")
             }
         }
+
+        /** #659 Gemini 式排程任務非破壞性遷移 25→26：新增 scheduled_actions 表 */
+        val MIGRATION_25_26 = object : Migration(25, 26) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `scheduled_actions` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `prompt` TEXT NOT NULL,
+                        `cadence` TEXT NOT NULL,
+                        `scheduledAt` INTEGER NOT NULL,
+                        `nextRunAt` INTEGER NOT NULL,
+                        `isEnabled` INTEGER NOT NULL,
+                        `lastRunAt` INTEGER NOT NULL,
+                        `lastResultDigest` TEXT NOT NULL,
+                        `useNetwork` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_scheduled_actions_isEnabled_nextRunAt` ON `scheduled_actions` (`isEnabled`, `nextRunAt`)"
+                )
+            }
+        }
     }
+}
+
+@Entity(
+    tableName = "scheduled_actions",
+    indices = [Index(value = ["isEnabled", "nextRunAt"])]
+)
+data class ScheduledActionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val prompt: String,
+    val cadence: String,
+    val scheduledAt: Long,
+    val nextRunAt: Long,
+    val isEnabled: Boolean = true,
+    val lastRunAt: Long = 0L,
+    val lastResultDigest: String = "",
+    val useNetwork: Boolean = true
+) {
+    companion object {
+        const val CADENCE_DAILY = "daily"
+        const val CADENCE_WEEKLY = "weekly"
+        const val CADENCE_MONTHLY = "monthly"
+        const val CADENCE_ONCE = "once"
+    }
+}
+
+@Dao
+interface ScheduledActionDao {
+    @Query("SELECT * FROM scheduled_actions ORDER BY isEnabled DESC, nextRunAt ASC, id DESC")
+    suspend fun all(): List<ScheduledActionEntity>
+
+    @Query("SELECT * FROM scheduled_actions ORDER BY isEnabled DESC, nextRunAt ASC, id DESC")
+    fun observeAll(): Flow<List<ScheduledActionEntity>>
+
+    @Query("SELECT * FROM scheduled_actions WHERE isEnabled = 1 ORDER BY nextRunAt ASC")
+    suspend fun enabled(): List<ScheduledActionEntity>
+
+    @Query("SELECT * FROM scheduled_actions WHERE id = :id LIMIT 1")
+    suspend fun byId(id: Long): ScheduledActionEntity?
+
+    @Query("SELECT COUNT(*) FROM scheduled_actions")
+    suspend fun count(): Int
+
+    @Insert
+    suspend fun insert(entity: ScheduledActionEntity): Long
+
+    @Update
+    suspend fun update(entity: ScheduledActionEntity)
+
+    @Query("UPDATE scheduled_actions SET isEnabled = :enabled, nextRunAt = :nextRunAt WHERE id = :id")
+    suspend fun setEnabled(id: Long, enabled: Boolean, nextRunAt: Long)
+
+    @Query(
+        "UPDATE scheduled_actions SET lastRunAt = :lastRunAt, nextRunAt = :nextRunAt, " +
+            "isEnabled = :isEnabled, lastResultDigest = :lastResultDigest WHERE id = :id"
+    )
+    suspend fun markRun(
+        id: Long,
+        lastRunAt: Long,
+        nextRunAt: Long,
+        isEnabled: Boolean,
+        lastResultDigest: String
+    )
+
+    @Query("DELETE FROM scheduled_actions WHERE id = :id")
+    suspend fun deleteById(id: Long)
 }

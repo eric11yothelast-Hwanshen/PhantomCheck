@@ -45,6 +45,9 @@ object NotifIds {
     private const val GROUP_REPORT_BASE = 1100
     private const val GROUP_REPORT_SPAN = 40L
 
+    private const val SCHEDULED_ACTION_BASE = 1160
+    private const val SCHEDULED_ACTION_SPAN = 20L
+
     fun calendarInsight(hash: Int): Int =
         CALENDAR_INSIGHT_BASE + Math.floorMod(hash, CALENDAR_INSIGHT_SPAN)
 
@@ -56,6 +59,9 @@ object NotifIds {
 
     fun groupReport(targetId: Long): Int =
         GROUP_REPORT_BASE + Math.floorMod(targetId, GROUP_REPORT_SPAN).toInt()
+
+    fun scheduledAction(actionId: Long): Int =
+        SCHEDULED_ACTION_BASE + Math.floorMod(actionId, SCHEDULED_ACTION_SPAN).toInt()
 
     private const val SCAM_ALERT_BASE = 2000
     private const val SCAM_ALERT_SPAN = 20000L
