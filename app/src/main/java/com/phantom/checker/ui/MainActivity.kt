@@ -325,26 +325,33 @@ class MainActivity : ComponentActivity() {
         parseIntentTab(intent)
         setContent {
             PhantomCheckTheme {
-                PhantomCheckApp(
-                    requestedTab = requestedTabState.value,
-                    requestedInsightSubTab = requestedInsightSubTabState.value,
-                    requestedNotesSubTab = requestedNotesSubTabState.value,
-                    requestedQuickNewNote = requestedQuickNewNoteState.value,
-                    requestedOpenLink = requestedOpenLinkState.value,
-                    onConsumedRequestedTab = {
-                        requestedTabState.value = null
-                        requestedInsightSubTabState.value = null
-                        requestedNotesSubTabState.value = null
-                    },
-                    onConsumedQuickNewNote = { requestedQuickNewNoteState.value = false },
-                    onConsumedOpenLink = { requestedOpenLinkState.value = false },
-                    requestedEditTodoId = requestedEditTodoIdState.value,
-                    onConsumedEditTodoId = { requestedEditTodoIdState.value = null },
-                    requestedBriefingMsgId = requestedBriefingMsgIdState.value,
-                    onConsumedBriefingMsgId = { requestedBriefingMsgIdState.value = null },
-                    requestedQuoteIds = requestedQuoteIdsState.value,
-                    onConsumedQuoteIds = { requestedQuoteIdsState.value = null }
-                )
+                @OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
+                androidx.compose.animation.SharedTransitionLayout {
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        LocalSharedTransitionScope provides this
+                    ) {
+                        PhantomCheckApp(
+                            requestedTab = requestedTabState.value,
+                            requestedInsightSubTab = requestedInsightSubTabState.value,
+                            requestedNotesSubTab = requestedNotesSubTabState.value,
+                            requestedQuickNewNote = requestedQuickNewNoteState.value,
+                            requestedOpenLink = requestedOpenLinkState.value,
+                            onConsumedRequestedTab = {
+                                requestedTabState.value = null
+                                requestedInsightSubTabState.value = null
+                                requestedNotesSubTabState.value = null
+                            },
+                            onConsumedQuickNewNote = { requestedQuickNewNoteState.value = false },
+                            onConsumedOpenLink = { requestedOpenLinkState.value = false },
+                            requestedEditTodoId = requestedEditTodoIdState.value,
+                            onConsumedEditTodoId = { requestedEditTodoIdState.value = null },
+                            requestedBriefingMsgId = requestedBriefingMsgIdState.value,
+                            onConsumedBriefingMsgId = { requestedBriefingMsgIdState.value = null },
+                            requestedQuoteIds = requestedQuoteIdsState.value,
+                            onConsumedQuoteIds = { requestedQuoteIdsState.value = null }
+                        )
+                    }
+                }
             }
         }
     }
@@ -471,6 +478,9 @@ internal val LinkDevicesIcon: ImageVector by lazy {
     }.build()
 }
 
+@OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
+val LocalSharedTransitionScope = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.animation.SharedTransitionScope?> { null }
+
 /** #662 D1 方案 A：底部導覽 6 → 4（MESSAGES / ASSISTANT / NOTES(含 Memory 子分頁) / INSIGHT(PARTNER+STATS)） */
 private enum class MainTab(@StringRes val titleRes: Int) {
     MESSAGES(R.string.common_messages),
@@ -518,6 +528,8 @@ private fun PhantomCheckApp(
     var notesSubTab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(NotesSubTab.NOTES) }
     var insightSubTab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(InsightSubTab.PARTNER) }
     var showActionCenterSheet by remember { mutableStateOf(false) }
+    // #662 D2-A：同 Activity 內 MessageDetailOverlay（保留 MessageDetailActivity 給通知/Widget/外部呼叫）
+    var overlayMessageId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Long?>(null) }
     var requestedMemoryFilter by remember { mutableStateOf<String?>(null) }
     val saveableStateHolder = rememberSaveableStateHolder()
     var showSearchBar by remember { mutableStateOf(false) }
@@ -1619,7 +1631,7 @@ private fun PhantomCheckApp(
                     OutlinedButton(
                         onClick = {
                             messageSheetTarget = null
-                            ctx.startActivity(MessageDetailActivity.createIntent(ctx, msg.id))
+                            overlayMessageId = msg.id
                         },
                         modifier = Modifier.weight(1f)
                     ) {
@@ -2398,7 +2410,7 @@ private fun PhantomCheckApp(
                             }
                         },
                         onOpenMessageDetail = { msg ->
-                            ctx.startActivity(MessageDetailActivity.createIntent(ctx, msg.id))
+                            overlayMessageId = msg.id
                         },
                         onLongPressMessage = { msg ->
                             haptic(HapticFeedbackType.LongPress)
@@ -2513,7 +2525,7 @@ private fun PhantomCheckApp(
                                     initialQuickNewNote = requestedQuickNewNote,
                                     onConsumedQuickNewNote = onConsumedQuickNewNote,
                                     onOpenMessageDetail = { messageId ->
-                                        ctx.startActivity(MessageDetailActivity.createIntent(ctx, messageId))
+                                        overlayMessageId = messageId
                                     },
                                     onShowMessage = { msg ->
                                         scope.launch { snackbarHostState.showSnackbar(msg) }
@@ -2525,7 +2537,7 @@ private fun PhantomCheckApp(
                                 NotesSubTab.MEMORY -> MemoryTab(
                                     glassState = glassState,
                                     onOpenMessageDetail = { messageId ->
-                                        ctx.startActivity(MessageDetailActivity.createIntent(ctx, messageId))
+                                        overlayMessageId = messageId
                                     },
                                     onOpenMemorySettings = {
                                         ctx.startActivity(
@@ -2646,7 +2658,7 @@ private fun PhantomCheckApp(
             activeFilterKeywords = activeFilterKeywords,
             isLoadingMessages = isLoading,
             onOpenMessageDetail = { messageId ->
-                ctx.startActivity(MessageDetailActivity.createIntent(ctx, messageId))
+                overlayMessageId = messageId
             },
             onOpenSettings = { settingId, legacyCardKey ->
                 ctx.startActivity(
@@ -2698,6 +2710,46 @@ private fun PhantomCheckApp(
                         detectTapGestures { tabBarVisible = true }
                     }
             )
+        }
+
+        // #662 D2-A：同 Activity 內 MessageDetailOverlay（卡片放大平滑轉場，ANIMATOR_DURATION_SCALE=0 即刻退場）
+        val detailMotionOn = com.phantom.checker.ui.components.rememberMotionEnabled()
+        androidx.activity.compose.BackHandler(enabled = overlayMessageId != null) {
+            overlayMessageId = null
+        }
+        AnimatedVisibility(
+            visible = overlayMessageId != null,
+            enter = if (detailMotionOn) {
+                fadeIn(tween(200, easing = PhantomMotion.EmphasizedDecelerate)) +
+                    androidx.compose.animation.scaleIn(
+                        initialScale = 0.94f,
+                        animationSpec = androidx.compose.animation.core.spring(
+                            dampingRatio = 0.85f,
+                            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+                        )
+                    )
+            } else androidx.compose.animation.EnterTransition.None,
+            exit = if (detailMotionOn) {
+                fadeOut(tween(150, easing = PhantomMotion.EmphasizedAccelerate)) +
+                    androidx.compose.animation.scaleOut(
+                        targetScale = 0.96f,
+                        animationSpec = tween(150)
+                    )
+            } else androidx.compose.animation.ExitTransition.None,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            val activeId = overlayMessageId
+            if (activeId != null) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
+                    MessageDetailScreen(
+                        messageId = activeId,
+                        onBack = { overlayMessageId = null },
+                    )
+                }
+            }
         }
 
         if (showRookieIntro) {

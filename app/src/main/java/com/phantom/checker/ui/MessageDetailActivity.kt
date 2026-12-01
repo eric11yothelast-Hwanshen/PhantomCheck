@@ -135,6 +135,23 @@ class MessageDetailActivity : ComponentActivity() {
                 putExtra(EXTRA_MESSAGE_ID, messageId)
             }
         }
+
+        /** #662 D2-A 外部／跨 Activity 平滑縮放轉場啟動（通知欄／Widget 仍沿用 createIntent 零破壞） */
+        fun startWithScaleUp(ctx: Context, messageId: Long, sourceView: android.view.View? = null) {
+            val intent = createIntent(ctx, messageId)
+            if (sourceView != null) {
+                val opts = androidx.core.app.ActivityOptionsCompat.makeScaleUpAnimation(
+                    sourceView,
+                    0,
+                    0,
+                    sourceView.width.coerceAtLeast(1),
+                    sourceView.height.coerceAtLeast(1),
+                )
+                ctx.startActivity(intent, opts.toBundle())
+            } else {
+                ctx.startActivity(intent)
+            }
+        }
     }
 }
 
