@@ -16,6 +16,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -729,6 +731,16 @@ fun ConversationScreen(
                     }
                 }
 
+                OutlinedButton(
+                    onClick = {
+                        sheetMessage = null
+                        ctx.startActivity(MainActivity.createQuoteToAiIntent(ctx, listOf(msg.id)))
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(resCtx.getString(R.string.quote_to_ai))
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -888,6 +900,15 @@ fun ConversationScreen(
                             ) {
                                 if (messages.isNotEmpty()) {
                                     DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.quote_latest_to_ai)) },
+                                        onClick = {
+                                            showMenu = false
+                                            messages.lastOrNull()?.let { lastMsg ->
+                                                ctx.startActivity(MainActivity.createQuoteToAiIntent(ctx, listOf(lastMsg.id)))
+                                            }
+                                        }
+                                    )
+                                    DropdownMenuItem(
                                         text = { Text(stringResource(R.string.common_batch_select)) },
                                         onClick = {
                                             showMenu = false
@@ -920,10 +941,20 @@ fun ConversationScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
                             .padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        TextButton(
+                            enabled = selectedMessageIds.isNotEmpty(),
+                            onClick = {
+                                val ids = selectedMessageIds.toList()
+                                isMultiSelectMode = false
+                                selectedMessageIds = emptySet()
+                                ctx.startActivity(MainActivity.createQuoteToAiIntent(ctx, ids))
+                            }
+                        ) { Text(stringResource(R.string.quote_to_ai)) }
                         TextButton(
                             enabled = selectedMessageIds.isNotEmpty(),
                             onClick = {

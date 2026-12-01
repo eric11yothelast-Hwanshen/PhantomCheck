@@ -443,6 +443,15 @@ fun MessageDetailScreen(
                                     color = MaterialTheme.colorScheme.primary
                                 )
                             }
+                            Spacer(Modifier.height(10.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    ctx.startActivity(MainActivity.createQuoteToAiIntent(ctx, listOf(msg.id)))
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(stringResource(R.string.quote_to_ai))
+                            }
                         }
 
                         // #329 通知自動轉行程「📅 加入日曆」一鍵建議卡（含撞期檢查與 ACTION_INSERT fallback）

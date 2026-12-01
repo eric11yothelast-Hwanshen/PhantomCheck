@@ -291,12 +291,21 @@ class MainActivity : ComponentActivity() {
     companion object {
         internal val hasAutoCheckedUpdateThisProcess = java.util.concurrent.atomic.AtomicBoolean(false)
         internal val autoUpdateCheckFailuresThisProcess = java.util.concurrent.atomic.AtomicInteger(0)
+        const val EXTRA_QUOTE_MESSAGE_IDS = "extra_quote_message_ids"
+
+        fun createQuoteToAiIntent(ctx: Context, messageIds: List<Long>): Intent {
+            return Intent(ctx, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                putExtra(EXTRA_QUOTE_MESSAGE_IDS, messageIds.toLongArray())
+            }
+        }
     }
 
     private val requestedTabState = mutableStateOf<MainTab?>(null)
     private val requestedInsightSubTabState = mutableStateOf<InsightSubTab?>(null)
     private val requestedEditTodoIdState = mutableStateOf<Long?>(null)
     private val requestedBriefingMsgIdState = mutableStateOf<Long?>(null)
+    private val requestedQuoteIdsState = mutableStateOf<List<Long>?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -323,7 +332,9 @@ class MainActivity : ComponentActivity() {
                     requestedEditTodoId = requestedEditTodoIdState.value,
                     onConsumedEditTodoId = { requestedEditTodoIdState.value = null },
                     requestedBriefingMsgId = requestedBriefingMsgIdState.value,
-                    onConsumedBriefingMsgId = { requestedBriefingMsgIdState.value = null }
+                    onConsumedBriefingMsgId = { requestedBriefingMsgIdState.value = null },
+                    requestedQuoteIds = requestedQuoteIdsState.value,
+                    onConsumedQuoteIds = { requestedQuoteIdsState.value = null }
                 )
             }
         }
@@ -350,6 +361,10 @@ class MainActivity : ComponentActivity() {
         if (todoId > 0L) {
             requestedTabState.value = MainTab.NOTES
             requestedEditTodoIdState.value = todoId
+        }
+        val quoteIds = intent?.getLongArrayExtra(EXTRA_QUOTE_MESSAGE_IDS)?.toList().orEmpty().filter { it > 0L }
+        if (quoteIds.isNotEmpty()) {
+            requestedQuoteIdsState.value = quoteIds
         }
     }
 }
@@ -452,7 +467,9 @@ private fun PhantomCheckApp(
     requestedEditTodoId: Long? = null,
     onConsumedEditTodoId: () -> Unit = {},
     requestedBriefingMsgId: Long? = null,
-    onConsumedBriefingMsgId: () -> Unit = {}
+    onConsumedBriefingMsgId: () -> Unit = {},
+    requestedQuoteIds: List<Long>? = null,
+    onConsumedQuoteIds: () -> Unit = {}
 ) {
     val resCtx = LocalContext.current
     val ctx = LocalContext.current
@@ -566,6 +583,14 @@ private fun PhantomCheckApp(
         }
     }
     val quoteMessagesToAi: (List<MessageEntity>) -> Unit = { msgs -> quoteMessageIdsToAi(msgs.map { it.id }) }
+
+    LaunchedEffect(requestedQuoteIds) {
+        val ids = requestedQuoteIds
+        if (!ids.isNullOrEmpty()) {
+            onConsumedQuoteIds()
+            quoteMessageIdsToAi(ids)
+        }
+    }
 
     // #511 跨 App 多選批次刪除狀態（唯一入口：長按 App 功能表）
     var isAppMultiSelectMode by remember { mutableStateOf(false) }
@@ -848,7 +873,8 @@ private fun PhantomCheckApp(
                                     lastTs = g.lastTs,
                                     lastPreview = preview,
                                     latestTags = latestMsgId?.let { tagsByLatestMsgId[it] }.orEmpty(),
-                                    riskScore = g.riskScore
+                                    riskScore = g.riskScore,
+                                    latestMessageId = latestMsgId
                                 )
                             }.let { list ->
                                 when (sortOrder) {
@@ -1108,6 +1134,17 @@ private fun PhantomCheckApp(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.main_s_47bfac, target.appLabel))
+                    target.latestMessageId?.let { latestId ->
+                        OutlinedButton(
+                            onClick = {
+                                actionTargetApp = null
+                                quoteMessageIdsToAi(listOf(latestId))
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(stringResource(R.string.quote_latest_to_ai))
+                        }
+                    }
                     OutlinedButton(
                         onClick = {
                             deleteAppConfirm = target

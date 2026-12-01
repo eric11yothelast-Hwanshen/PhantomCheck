@@ -171,7 +171,8 @@ internal data class AppGroupUi(
     val lastTs: Long,
     val lastPreview: String,
     val latestTags: List<MessageTagRow> = emptyList(),
-    val riskScore: Int = 0
+    val riskScore: Int = 0,
+    val latestMessageId: Long? = null
 )
 
 
