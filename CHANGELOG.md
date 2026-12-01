@@ -3,6 +3,37 @@
 本專案遵循 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/) 格式，並採用語意化版本控制。
 This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses Semantic Versioning.
 
+## [6.0.0] - 2026-12-01
+
+- **Tag 比較**：[`v5.6.4...v6.0.0`](https://github.com/eric11yothelast-Hwanshen/PhantomCheck/compare/v5.6.4...v6.0.0)（`versionCode = 71`、`versionName = "6.0.0"`；桌面端 `desktopVersion = "0.13.0"`）
+- **發佈資產**：簽章 `app-release.apk`、`PhantomCheckDesktop-0.13.0-setup.exe`，並附 `.sha256` 校驗。
+
+### 新增
+- **引用至 AI 對話入口全面鋪設（#657）**：中央堆疊卡片長按／操作選單、對話頁單則長按與頂部選單、多選批次列、App 群組選單「引用最新一則」、訊息詳情頁皆可引用至 AI 對話；一律複用 #608 既有 `quoteMessagesToAi`／`QuotePromptItem`／`QuotePromptTemplate` 管線與 `MAX_QUOTES` 上限提示，未新增第二套機制；桌面端盤點確認沿用既有引用管線。
+- **Gemini 式排程任務 Scheduled Actions（#659）**：AI 助手分頁「主動訊息」按鈕右側新增「排程」入口，支援 daily／weekly／monthly／once、自然語言建立（嚴格意圖閘門＋確認卡）、上限 10 個、暫停／恢復／編輯／刪除；到點經 `ProactiveEngine` 既有主動訊息管線送達（勿擾／每日上限／channel 三閘），AI 單點故障 fail-open 可重試；聯網預設開啟且可全域關閉（關閉時僅本機資料誠實作答）；排程內容僅存本機 Room，建立必經使用者確認卡。
+- **排程回覆與 5 秒防誤觸撤回緩衝（#660）**：快速回覆與對話頁回覆可選擇排程傳送時間（預設明早 08:30），到點以既有 RemoteInput 管線送出，session 失效推播通知不靜默丟失、可提前取消、開機後重排；草稿含驗證碼／OTP／銀行類關鍵字時到點前二次確認；AutoReply 與通知一鍵快速回覆送出前顯示 5 秒「點擊撤回」倒數提示，逾時自動發送，既有防護（關鍵字跳過、短網址、冷卻、每日上限、限時段）零回退。
+- **正式版／測試版雙更新通道（#661）**：手機 `AppUpdateHelper` 與桌面 `DesktopUpdater` 新增「更新通道：正式版（預設）／測試版」設定，正式通道查 `releases/latest`、測試通道查含 prerelease 的清單；`release.yml` 支援 prerelease 發佈；匿名 REST、403／429 靜默、無網不標已檢查等既有行為不變。
+
+### 修復
+- **未讀篩選清單空白但統計顯示未讀（#658）**：`unreadPaged` 補上 `isOwn = 0` 與 `statsOverview.unread` 完全同條件，並修復跨分頁 15 秒快取汙染，切換篩選立即載入；未讀 chip 數字與未讀清單內容改為單一真實來源。
+- **排程自然語言閘門回歸（#665）**：收緊 `parseNaturalScheduleIntent` 意圖判定，週期詞須同時具備排程動詞或具體時刻＋可執行動作語意，「每天洗頭好嗎？」「我每天晚上都失眠，怎麼辦」等一般對話不再被攔成排程卡；解析失敗改落回正常 AI 回覆流程，使用者問題一定被回答。
+- **`release.yml` `workflow_dispatch` checkout 未指定 ref（#665）**：手動觸發時 checkout 改以 `inputs.tag || github.ref` 為 ref，tag push 路徑行為完全不變。
+
+### 變更
+- **版號載體（發佈同步）**：`versionCode` 71、`versionName` 6.0.0；桌面端 `desktopVersion` 0.13.0（`DesktopSettings.CURRENT_DESKTOP_VERSION` 與 `PhantomCheckDesktop.iss` `MyAppVersion` 同步），`71 > 70` 可同簽章覆蓋升級。
+
+### English
+- **Tag Compare**: [`v5.6.4...v6.0.0`](https://github.com/eric11yothelast-Hwanshen/PhantomCheck/compare/v5.6.4...v6.0.0) (`versionCode = 71`, `versionName = "6.0.0"`; Desktop `desktopVersion = "0.13.0"`)
+- **Release Assets**: signed `app-release.apk`, `PhantomCheckDesktop-0.13.0-setup.exe`, plus `.sha256` checksums.
+- **Added — Quote-to-AI entry points everywhere (#657)**: quoting is now available from the center stacked card long-press / action menu, the conversation page single-message long-press and top bar menu, the multi-select batch bar, the App-group menu ("quote latest message") and the message detail page; everything reuses the existing #608 `quoteMessagesToAi` / `QuotePromptItem` / `QuotePromptTemplate` pipeline with the `MAX_QUOTES` limit prompt, no second mechanism added; the desktop companion reuses its existing quote pipeline.
+- **Added — Gemini-style Scheduled Actions (#659)**: a new "Schedule" entry next to the AI assistant's "Proactive" button supports daily / weekly / monthly / once schedules, natural-language creation (strict intent gate + confirmation card), a 10-item cap, and pause / resume / edit / delete; runs are delivered through the existing `ProactiveEngine` proactive pipeline (DND / daily cap / channel gates) and fail open with retry; network access is on by default and can be disabled globally (local-only answers when off); schedule contents stay in the local Room database and creation always requires the confirmation card.
+- **Added — Scheduled replies and a 5-second undo buffer (#660)**: quick replies and conversation replies can be scheduled (default 08:30 next morning) and are sent through the existing RemoteInput pipeline, with a notification instead of silent loss when the session is gone, early cancellation and re-scheduling after reboot; drafts containing OTP / verification / banking keywords require a second confirmation before sending; AutoReply and notification one-tap replies show a 5-second "tap to undo" countdown and send automatically on timeout, with all existing guards (keyword skip, short links, cooldowns, daily cap, time window) unchanged.
+- **Added — Stable / beta update channels (#661)**: `AppUpdateHelper` (phone) and `DesktopUpdater` (desktop) gain a "Update channel: Stable (default) / Beta" setting, where the stable channel reads `releases/latest` and the beta channel reads the release list including prereleases; `release.yml` now publishes prereleases; anonymous REST, silent 403/429 handling and the "no network = not marked checked" behavior are unchanged.
+- **Fixed — Empty unread list while the counter shows unread (#658)**: `unreadPaged` now applies the same `isOwn = 0` condition as `statsOverview.unread`, the cross-page 15-second cache pollution is fixed, filters load immediately after switching, and the unread chip and unread list now share a single source of truth.
+- **Fixed — Natural-language schedule intent gate regression (#665)**: `parseNaturalScheduleIntent` now requires a scheduling verb or a concrete time plus an actionable subject, so ordinary chat such as "is washing my hair every day okay?" is no longer hijacked into a schedule card; parse failures fall back to the normal AI reply flow so the user's question is always answered.
+- **Fixed — `release.yml` `workflow_dispatch` checkout without a ref (#665)**: manual runs now check out `inputs.tag || github.ref`; the tag-push path is unchanged.
+- **Version carrier (release sync)**: `versionCode` 71, `versionName` 6.0.0; Desktop `desktopVersion` 0.13.0 (`DesktopSettings.CURRENT_DESKTOP_VERSION` and the `PhantomCheckDesktop.iss` `MyAppVersion` kept in sync), with `71 > 70` allowing a same-signature overwrite upgrade.
+
 ## [5.6.4] - 2026-11-30
 
 - **Tag 比較**：[`v5.6.3...v5.6.4`](https://github.com/eric11yothelast-Hwanshen/PhantomCheck/compare/v5.6.3...v5.6.4)（`versionCode = 70`、`versionName = "5.6.4"`；桌面端 `desktopVersion = "0.12.1"`，本版無桌面程式變更）

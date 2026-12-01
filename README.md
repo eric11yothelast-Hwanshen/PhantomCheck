@@ -51,6 +51,15 @@ Before use, please read the [Privacy Policy (PRIVACY.md)](PRIVACY.md) and [Discl
 
 For the complete changelog, see [CHANGELOG.md](CHANGELOG.md).
 
+### v6.0.0 Release Highlights (versionCode 71, Desktop 0.13.0, 2026-12-01)
+
+- **Quote-to-AI Everywhere (#657)**: quote any message to the AI conversation from the center stacked card long-press / action menu, the conversation page (single long-press, top bar menu and multi-select batch bar), the App-group menu ("quote latest message") and the message detail page, all reusing the existing `quoteMessagesToAi` pipeline with the `MAX_QUOTES` limit prompt.
+- **Gemini-style Scheduled Actions (#659)**: create daily / weekly / monthly / one-off tasks in natural language (strict intent gate + confirmation card), manage up to 10 schedules, and receive results through the existing proactive pipeline; network access is on by default and can be turned off globally, and schedule contents never leave the device.
+- **Scheduled Replies & 5-Second Undo Buffer (#660)**: schedule a reply (default 08:30 next morning) from quick replies, cancel it before it fires, and undo AutoReply / notification one-tap replies within 5 seconds; OTP / banking keyword drafts require a second confirmation.
+- **Stable / Beta Update Channels (#661)**: switch between stable and beta channels on both phone and desktop, with `release.yml` now publishing prereleases.
+- **Fixes**: unread list / counter single source of truth (#658), natural-language schedule intent gate regression (#665), `release.yml` `workflow_dispatch` checkout ref (#665).
+- **中文摘要**：引用至 AI 對話入口全面鋪設（中央堆疊、對話頁、多選批次、App 群組、詳情頁）；Gemini 式排程任務（自然語言建立＋確認卡、上限 10、聯網可關）；排程回覆與 5 秒撤回緩衝；正式／測試雙更新通道；並修復未讀清單與統計不一致、排程閘門誤攔閒聊、`release.yml` 手動觸發 checkout ref。本版 `versionCode` 71、`versionName` 6.0.0、桌面端 `0.13.0`，可直接覆蓋 5.6.4 升級。
+
 ### v5.6.4 Release Highlights (versionCode 70, Desktop 0.12.1, 2026-11-30)
 
 - **Startup Crash Fix for DB `user_version` 28 (#654, PR #655)**: devices left at Room `user_version` 28 by v6.0.0 crashed on every launch after rolling back to 5.x; `DbDowngradeHelper` now also covers 28→25, dropping the #641 `anchorWeekday` / `anchorMonthDay` columns, with all user messages, notes and to-dos preserved.
