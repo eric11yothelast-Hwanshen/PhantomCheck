@@ -3434,4 +3434,17 @@
     <string name="stacked_deck_view_all">查看完整對話</string>
     <string name="swipe_action_mark_read">標記已讀</string>
     <string name="swipe_action_quote_ai">引用至 AI</string>
+    <!-- #662 Batch 5: AI Workbench -->
+    <string name="chat_thinking_live">思考中 %1$s</string>
+    <string name="chat_thinking_done">已思考 %1$s</string>
+    <string name="chat_thinking_saved">思維過程</string>
+    <string name="chat_quotes_collapsed">引用了 %1$d 則訊息</string>
+    <string name="chat_context_chip">@ 上下文</string>
+    <string name="chat_context_sheet_title">附加對話上下文</string>
+    <string name="chat_context_recent_messages">近期訊息</string>
+    <string name="chat_context_pinned_notes">置頂筆記</string>
+    <string name="chat_context_empty">目前無可附加項目</string>
+    <string name="chat_token_estimate">~%1$d tok</string>
+    <string name="chat_voice_input">語音輸入</string>
+    <string name="chat_voice_prompt">請說出想問 PhantomCheck AI 的內容</string>
 </resources>

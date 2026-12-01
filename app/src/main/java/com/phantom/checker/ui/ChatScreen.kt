@@ -3360,7 +3360,8 @@ fun ChatAssistantTab(
                 EmptyStateView(
                     icon = AutoAwesomeIcon,
                     title = stringResource(R.string.chat_s_8c4bdf),
-                    description = stringResource(R.string.chat_s_c39ab1, assistantName)
+                    description = stringResource(R.string.chat_s_c39ab1, assistantName),
+                    illustration = EmptyIllustrationType.CHAT_EMPTY,
                 )
             } else {
                 val showBubbleTimestamp = remember(settingsVersion) {
@@ -3462,93 +3463,37 @@ fun ChatAssistantTab(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                    PhantomGlassCard(
-                                        glassState = glassState,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(bubbleCornerDp.dp))
-                                            .combinedClickable(
-                                                onClick = {},
-                                                onLongClick = {
-                                                    val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                                    cm.setPrimaryClip(
-                                                        ClipData.newPlainText("assistant_reply", stripMarkdown(msg.content))
-                                                    )
-                                                    onShowMessage(resCtx.getString(R.string.chat_s_ee4465))
-                                                }
-                                            ),
-                                        cornerRadius = bubbleCornerDp.dp,
-                                        contentPadding = 12.dp
+                                    com.phantom.checker.ui.chat.ChatWorkbenchAiBlock(
+                                        assistantName = assistantName,
+                                        modelBadge = activeProfile?.model?.takeIf { it.isNotBlank() },
+                                        timestampText = if (showBubbleTimestamp) {
+                                            PhantomPrefs.formatMessageTime(ctx, msg.createdAt, includeDate = false)
+                                        } else null,
+                                        onLongClick = {
+                                            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                            cm.setPrimaryClip(
+                                                ClipData.newPlainText("assistant_reply", stripMarkdown(msg.content))
+                                            )
+                                            onShowMessage(resCtx.getString(R.string.chat_s_ee4465))
+                                        },
+                                        avatarSlot = {
+                                            AssistantAvatarCircle(
+                                                avatarBitmap = assistantAvatar,
+                                                assistantName = assistantName,
+                                                size = 22.dp,
+                                            )
+                                        },
                                     ) {
+                                        com.phantom.checker.ui.chat.ChatReferencedQuotesStrip(
+                                            referencedIdsRaw = msg.referencedMessageIds,
+                                            messageKey = msg.id,
+                                        )
                                         val thinking = msg.thinkingContent?.takeIf { it.isNotBlank() }
                                         if (thinking != null) {
-                                            var thinkingExpanded by remember(msg.id) { mutableStateOf(false) }
-                                            Surface(
-                                                shape = RoundedCornerShape(12.dp),
-                                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = com.phantom.checker.ui.phantomSurfaceAlpha(0.35f)),
-                                                border = BorderStroke(
-                                                    width = 0.75.dp,
-                                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                                                ),
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(bottom = 8.dp)
-                                            ) {
-                                                Column(modifier = Modifier.fillMaxWidth()) {
-                                                    Row(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .clickable { thinkingExpanded = !thinkingExpanded }
-                                                            .padding(horizontal = 10.dp, vertical = 7.dp),
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.SpaceBetween
-                                                    ) {
-                                                        Text(
-                                                            text = if (thinkingExpanded) stringResource(R.string.chat_s_faaf22) else stringResource(R.string.chat_s_90507f),
-                                                            style = MaterialTheme.typography.labelMedium,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis,
-                                                            modifier = Modifier.weight(1f)
-                                                        )
-                                                        PhantomChevron(
- expanded = thinkingExpanded,
-                                                            contentDescription = if (thinkingExpanded) stringResource(R.string.chat_s_fa38cb) else stringResource(R.string.chat_s_c44ad5),
-                                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                            modifier = Modifier.size(18.dp)
-                                                        )
-                                                    }
-                                                    AnimatedVisibility(
-                                                        visible = thinkingExpanded,
-                                                        enter = PhantomMotion.ExpandEnter,
-                                                        exit = PhantomMotion.ExpandExit
-                                                    ) {
-                                                        Row(
-                                                            modifier = Modifier
-                                                                .fillMaxWidth()
-                                                                .height(IntrinsicSize.Min)
-                                                                .padding(start = 10.dp, end = 10.dp, bottom = 10.dp)
-                                                        ) {
-                                                            Box(
-                                                                modifier = Modifier
-                                                                    .width(2.dp)
-                                                                    .fillMaxHeight()
-                                                                    .background(
-                                                                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
-                                                                        shape = RoundedCornerShape(1.dp)
-                                                                    )
-                                                            )
-                                                            Spacer(modifier = Modifier.width(8.dp))
-                                                            Text(
-                                                                text = thinking,
-                                                                fontSize = 12.sp,
-                                                                lineHeight = 17.sp,
-                                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
-                                                                modifier = Modifier.weight(1f)
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
+                                            com.phantom.checker.ui.chat.ChatThinkingTimeline(
+                                                thinkingText = thinking,
+                                                messageKey = msg.id,
+                                            )
                                         }
                                         PhantomMarkdownText(
                                             markdown = msg.content,
@@ -6128,14 +6073,35 @@ fun ChatAssistantTab(
             }
         }
 
-        // §4.2 輸入框上方工具列（Provider/模型切換 ＋ 🔍 聯網，單排 LazyRow 不擠壓輸入框）
-        Spacer(Modifier.height(4.dp))
-        LazyRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            item(key = "chat_tool_provider") {
+        // #662 Layer 2 雙層懸浮膠囊輸入區（模型切換 / @ 上下文 / 聯網 / 即時 Token 預估 + 自適應輸入框 / 免權限語音 / 送出）
+        com.phantom.checker.ui.chat.ChatFloatingInputCapsule(
+            glassState = glassState,
+            inputText = inputText,
+            onInputTextChange = { inputText = it },
+            pendingQuotes = pendingQuotes,
+            onAttachQuote = { q ->
+                if (pendingQuotes.none { it.messageId == q.messageId } &&
+                    pendingQuotes.size < com.phantom.checker.shared.QuotePromptTemplate.MAX_QUOTES
+                ) {
+                    pendingQuotes = pendingQuotes + q
+                }
+            },
+            onAppendContextText = { ctxText ->
+                inputText = if (inputText.isBlank()) ctxText else "$inputText\n$ctxText"
+            },
+            webSearchEnabled = webSearchEnabled,
+            webSearchSupported = webSearchSupported,
+            onToggleWebSearch = {
+                if (webSearchSupported) {
+                    webSearchEnabled = !webSearchEnabled
+                } else {
+                    webSearchEnabled = false
+                    onShowMessage(resCtx.getString(R.string.chat_s_ea28d8))
+                }
+            },
+            canSend = (inputText.isNotBlank() || pendingImageAttachment != null) && !isSending,
+            onSend = { sendQuery(inputText) },
+            providerSwitcherSlot = {
                 AiProviderSwitcherChip(
                     profiles = profiles,
                     activeProfile = activeProfile,
@@ -6147,105 +6113,49 @@ fun ChatAssistantTab(
                     },
                     label = ""
                 )
-            }
-            item(key = "chat_tool_websearch") {
-                FilterChip(
-                    selected = webSearchEnabled && webSearchSupported,
-                    onClick = {
-                        if (webSearchSupported) {
-                            webSearchEnabled = !webSearchEnabled
-                        } else {
-                            webSearchEnabled = false
-                            onShowMessage(resCtx.getString(R.string.chat_s_ea28d8))
-                        }
-                    },
-                    label = {
-                        Text(
-                            text = if (webSearchEnabled && webSearchSupported) stringResource(R.string.chat_s_89f22e) else stringResource(R.string.chat_s_c5c547),
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1
+            },
+            attachButtonSlot = {
+                Box {
+                    IconButton(
+                        onClick = { showInputToolsMenu = true },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Add,
+                            contentDescription = if (showSuggestions) stringResource(R.string.chat_s_987c2c) else stringResource(R.string.chat_s_d90d2f)
                         )
-                    },
-                    modifier = Modifier.alpha(if (webSearchSupported) 1f else 0.5f)
-                )
-            }
-        }
-
-        // 輸入列（單一收合工具圖標 + 精簡輸入框 + 送出按鈕）
-        Spacer(Modifier.height(4.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Box {
-                IconButton(
-                    onClick = { showInputToolsMenu = true },
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Icon(
-                        Icons.Default.Add,
-                        contentDescription = if (showSuggestions) stringResource(R.string.chat_s_987c2c) else stringResource(R.string.chat_s_d90d2f)
-                    )
-                }
-                DropdownMenu(
-                    expanded = showInputToolsMenu,
-                    onDismissRequest = { showInputToolsMenu = false }
-                ) {
-                    if (showSuggestions) {
+                    }
+                    DropdownMenu(
+                        expanded = showInputToolsMenu,
+                        onDismissRequest = { showInputToolsMenu = false }
+                    ) {
+                        if (showSuggestions) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.chat_s_dda835)) },
+                                leadingIcon = { Icon(AutoAwesomeIcon, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                                onClick = {
+                                    showInputToolsMenu = false
+                                    quickCommands = PhantomPrefs.getQuickChatCommands(appCtx)
+                                    showQuickCommandsDialog = true
+                                }
+                            )
+                        }
                         DropdownMenuItem(
-                            text = { Text(stringResource(R.string.chat_s_dda835)) },
-                            leadingIcon = { Icon(AutoAwesomeIcon, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                            text = { Text(stringResource(R.string.chat_s_de4406)) },
+                            leadingIcon = { Icon(PhotoIcon, contentDescription = null, modifier = Modifier.size(20.dp)) },
                             modifier = Modifier.heightIn(min = 48.dp),
                             onClick = {
                                 showInputToolsMenu = false
-                                quickCommands = PhantomPrefs.getQuickChatCommands(appCtx)
-                                showQuickCommandsDialog = true
+                                photoPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
                             }
                         )
                     }
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.chat_s_de4406)) },
-                        leadingIcon = { Icon(PhotoIcon, contentDescription = null, modifier = Modifier.size(20.dp)) },
-                        modifier = Modifier.heightIn(min = 48.dp),
-                        onClick = {
-                            showInputToolsMenu = false
-                            photoPickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
-                        }
-                    )
                 }
-            }
-            OutlinedTextField(
-                value = inputText,
-                onValueChange = { inputText = it },
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 44.dp),
-                maxLines = 3,
-                shape = RoundedCornerShape(22.dp),
-                textStyle = MaterialTheme.typography.bodyMedium,
-                placeholder = {
-                    Text(
-                        text = stringResource(R.string.chat_s_3898c4),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            )
-            Button(
-                onClick = { sendQuery(inputText) },
-                enabled = (inputText.isNotBlank() || pendingImageAttachment != null) && !isSending,
-                shape = CircleShape,
-                contentPadding = PaddingValues(0.dp),
-                modifier = Modifier
-                    .size(44.dp)
-                    .pressableScale(0.90f)
-            ) {
-                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = stringResource(R.string.common_send), modifier = Modifier.size(20.dp))
-            }
-        }
+            },
+        )
         }
 
         val isDrawerVisible by remember(drawerWidthPx) {

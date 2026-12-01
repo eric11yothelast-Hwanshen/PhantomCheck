@@ -3434,4 +3434,17 @@
     <string name="stacked_deck_view_all">View full conversation</string>
     <string name="swipe_action_mark_read">Mark read</string>
     <string name="swipe_action_quote_ai">Ask AI</string>
+    <!-- #662 Batch 5: AI Workbench -->
+    <string name="chat_thinking_live">Thinking %1$s</string>
+    <string name="chat_thinking_done">Thought for %1$s</string>
+    <string name="chat_thinking_saved">Reasoning process</string>
+    <string name="chat_quotes_collapsed">Referenced %1$d messages</string>
+    <string name="chat_context_chip">@ Context</string>
+    <string name="chat_context_sheet_title">Attach Context</string>
+    <string name="chat_context_recent_messages">Recent Messages</string>
+    <string name="chat_context_pinned_notes">Pinned Notes</string>
+    <string name="chat_context_empty">No items available</string>
+    <string name="chat_token_estimate">~%1$d tok</string>
+    <string name="chat_voice_input">Voice input</string>
+    <string name="chat_voice_prompt">Speak to PhantomCheck AI</string>
 </resources>
