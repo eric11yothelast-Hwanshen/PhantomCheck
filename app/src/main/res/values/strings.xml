@@ -3370,4 +3370,24 @@
     <string name="scheduled_parse_confirm_reply">I parsed your schedule request. Please review and confirm in the card below to create it.</string>
     <string name="scheduled_parse_failed_reply">I could not parse the schedule time or task details. Please specify a cadence and time, e.g. \"Every day at 08:00 give me a tech news summary\".</string>
     <string name="scheduled_action_exec_failed_body">Scheduled action \"%1$s\" could not complete (%2$s). It remains available for retry.</string>
+    <string name="scheduled_reply_channel_name">Scheduled Replies</string>
+    <string name="scheduled_reply_btn">Schedule send</string>
+    <string name="scheduled_reply_dialog_title">Schedule Reply</string>
+    <string name="scheduled_reply_preset_tomorrow_morning">Tomorrow 08:30</string>
+    <string name="scheduled_reply_preset_1h">In 1 hour</string>
+    <string name="scheduled_reply_preset_3h">In 3 hours</string>
+    <string name="scheduled_reply_selected_time">Scheduled for: %1$s</string>
+    <string name="scheduled_reply_sensitive_hint">Contains sensitive keywords (OTP/bank); requires manual confirmation before sending.</string>
+    <string name="scheduled_reply_queued_toast">Reply scheduled for %1$s</string>
+    <string name="scheduled_reply_cancelled_toast">Scheduled reply cancelled</string>
+    <string name="scheduled_reply_pending_banner">Scheduled (%1$s): %2$s</string>
+    <string name="scheduled_reply_sensitive_title">Confirm scheduled reply to %1$s</string>
+    <string name="scheduled_reply_sensitive_body">Contains sensitive keywords: %1$s</string>
+    <string name="scheduled_reply_confirm_send">Confirm Send</string>
+    <string name="scheduled_reply_sent_title">Scheduled reply sent to %1$s</string>
+    <string name="scheduled_reply_expired_title">Scheduled reply to %1$s not sent</string>
+    <string name="scheduled_reply_expired_body">Notification session expired. Tap to send manually: %1$s</string>
+    <string name="undo_send_channel_name">Undo Send Buffer</string>
+    <string name="undo_send_notif_title">Sending to %1$s in 5s (tap Undo to cancel)</string>
+    <string name="undo_send_cancel_action">Undo</string>
 </resources>

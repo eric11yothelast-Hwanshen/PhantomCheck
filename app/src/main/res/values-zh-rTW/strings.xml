@@ -3370,4 +3370,24 @@
     <string name="scheduled_parse_confirm_reply">已為你解析排程內容，請在下方確認卡核對或微調後點擊「確認建立」。</string>
     <string name="scheduled_parse_failed_reply">無法解析此排程的時間或任務內容，請明確說明週期與時間（例如「每天早上 8 點給我科技新聞摘要」）。</string>
     <string name="scheduled_action_exec_failed_body">排程任務「%1$s」本次執行失敗（%2$s），已保留供下次重試。</string>
+    <string name="scheduled_reply_channel_name">排程回覆</string>
+    <string name="scheduled_reply_btn">排程傳送</string>
+    <string name="scheduled_reply_dialog_title">排程傳送回覆</string>
+    <string name="scheduled_reply_preset_tomorrow_morning">明早 08:30</string>
+    <string name="scheduled_reply_preset_1h">1 小時後</string>
+    <string name="scheduled_reply_preset_3h">3 小時後</string>
+    <string name="scheduled_reply_selected_time">預計發送時間：%1$s</string>
+    <string name="scheduled_reply_sensitive_hint">偵測到驗證碼／銀行類敏感字詞，到點前將通知您二次確認，不會自動送出。</string>
+    <string name="scheduled_reply_queued_toast">已排程於 %1$s 發送</string>
+    <string name="scheduled_reply_cancelled_toast">已取消排程回覆</string>
+    <string name="scheduled_reply_pending_banner">待發排程（%1$s）：%2$s</string>
+    <string name="scheduled_reply_sensitive_title">請確認排程回覆給 %1$s</string>
+    <string name="scheduled_reply_sensitive_body">草稿含敏感關鍵字，請確認後發送：%1$s</string>
+    <string name="scheduled_reply_confirm_send">確認發送</string>
+    <string name="scheduled_reply_sent_title">已送出排程回覆給 %1$s</string>
+    <string name="scheduled_reply_expired_title">排程回覆給 %1$s 未自動送出</string>
+    <string name="scheduled_reply_expired_body">原對話通知已失效，點擊手動處理：%1$s</string>
+    <string name="undo_send_channel_name">防誤觸撤回緩衝</string>
+    <string name="undo_send_notif_title">正在排隊發送給 %1$s（5 秒內點擊撤回）</string>
+    <string name="undo_send_cancel_action">撤回</string>
 </resources>

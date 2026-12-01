@@ -176,6 +176,22 @@
             </intent-filter>
         </receiver>
 
+        <receiver android:name=".service.ScheduledReplyReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="com.phantom.checker.ACTION_SCHEDULED_REPLY_FIRE" />
+                <action android:name="com.phantom.checker.ACTION_SCHEDULED_REPLY_CONFIRM" />
+                <action android:name="com.phantom.checker.ACTION_SCHEDULED_REPLY_CANCEL" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver android:name=".service.UndoSendReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="com.phantom.checker.ACTION_CANCEL_UNDO_SEND" />
+            </intent-filter>
+        </receiver>
+
         <receiver
             android:name=".widget.StatsWidgetProvider"
             android:label="@string/widget_label_stats"

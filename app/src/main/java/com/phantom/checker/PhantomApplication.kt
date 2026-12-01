@@ -47,6 +47,7 @@ class PhantomApplication : Application() {
                 runCatching { com.phantom.checker.service.DiaryPolicy.maybeCatchUp(ctx) }
                 runCatching { com.phantom.checker.widget.WidgetUpdater.ensurePeriodicBackupScheduled(ctx) }
                 runCatching { com.phantom.checker.service.ScheduledActionEngine.syncAll(ctx) }
+                runCatching { com.phantom.checker.service.ScheduledReplyManager.rescheduleAllPending(ctx) }
             } catch (e: CancellationException) {
                 throw e
             }

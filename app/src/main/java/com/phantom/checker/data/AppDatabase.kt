@@ -2181,9 +2181,10 @@ interface GroupReportDao {
         WatchTopicEntity::class,
         GroupReportTargetEntity::class,
         GroupReportEntity::class,
-        ScheduledActionEntity::class
+        ScheduledActionEntity::class,
+        ScheduledReplyEntity::class
     ],
-    version = 26,
+    version = 27,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -2210,6 +2211,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun watchTopicDao(): WatchTopicDao
     abstract fun groupReportDao(): GroupReportDao
     abstract fun scheduledActionDao(): ScheduledActionDao
+    abstract fun scheduledReplyDao(): ScheduledReplyDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -2768,6 +2770,33 @@ abstract class AppDatabase : RoomDatabase() {
                 )
             }
         }
+
+        /** #660 排程回覆佇列非破壞性遷移 26→27：新增 scheduled_replies 表 */
+        val MIGRATION_26_27 = object : Migration(26, 27) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `scheduled_replies` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `sessionKey` TEXT NOT NULL,
+                        `packageName` TEXT NOT NULL,
+                        `appLabel` TEXT NOT NULL,
+                        `sender` TEXT NOT NULL,
+                        `conversationKey` TEXT NOT NULL,
+                        `draftText` TEXT NOT NULL,
+                        `sendAt` INTEGER NOT NULL,
+                        `isSent` INTEGER NOT NULL,
+                        `attemptCount` INTEGER NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_scheduled_replies_isSent_sendAt` ON `scheduled_replies` (`isSent`, `sendAt`)"
+                )
+            }
+        }
     }
 }
 
@@ -2834,5 +2863,62 @@ interface ScheduledActionDao {
     )
 
     @Query("DELETE FROM scheduled_actions WHERE id = :id")
+    suspend fun deleteById(id: Long)
+}
+
+@Entity(
+    tableName = "scheduled_replies",
+    indices = [Index(value = ["isSent", "sendAt"])]
+)
+data class ScheduledReplyEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val sessionKey: String,
+    val packageName: String,
+    val appLabel: String = "",
+    val sender: String,
+    val conversationKey: String = "",
+    val draftText: String,
+    val sendAt: Long,
+    val isSent: Boolean = false,
+    val attemptCount: Int = 0,
+    val status: String = STATUS_PENDING,
+    val createdAt: Long = System.currentTimeMillis()
+) {
+    companion object {
+        const val STATUS_PENDING = "pending"
+        const val STATUS_SENT = "sent"
+        const val STATUS_NEEDS_CONFIRM = "needs_confirm"
+        const val STATUS_EXPIRED = "expired"
+        const val STATUS_CANCELLED = "cancelled"
+    }
+}
+
+@Dao
+interface ScheduledReplyDao {
+    @Query("SELECT * FROM scheduled_replies WHERE isSent = 0 ORDER BY sendAt ASC")
+    suspend fun pending(): List<ScheduledReplyEntity>
+
+    @Query(
+        "SELECT * FROM scheduled_replies WHERE isSent = 0 AND packageName = :packageName " +
+            "AND conversationKey = :conversationKey ORDER BY sendAt ASC"
+    )
+    fun observePendingForConversation(
+        packageName: String,
+        conversationKey: String
+    ): Flow<List<ScheduledReplyEntity>>
+
+    @Query("SELECT * FROM scheduled_replies WHERE id = :id LIMIT 1")
+    suspend fun byId(id: Long): ScheduledReplyEntity?
+
+    @Insert
+    suspend fun insert(entity: ScheduledReplyEntity): Long
+
+    @Query("UPDATE scheduled_replies SET isSent = 1, status = 'sent', attemptCount = :attemptCount WHERE id = :id")
+    suspend fun markSent(id: Long, attemptCount: Int)
+
+    @Query("UPDATE scheduled_replies SET status = :status, attemptCount = :attemptCount WHERE id = :id")
+    suspend fun markStatus(id: Long, status: String, attemptCount: Int)
+
+    @Query("DELETE FROM scheduled_replies WHERE id = :id")
     suspend fun deleteById(id: Long)
 }

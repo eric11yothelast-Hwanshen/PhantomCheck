@@ -45,6 +45,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Star
@@ -75,7 +76,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -1000,6 +1003,109 @@ fun ConversationScreen(
                     }
                 }
             } else {
+                val pendingScheduledReplies by remember(appCtx, packageName, conversationKey) {
+                    AppDatabaseHolder.db(appCtx).scheduledReplyDao()
+                        .observePendingForConversation(packageName, conversationKey)
+                }.collectAsState(initial = emptyList())
+                var showScheduleReplyDialog by remember { mutableStateOf(false) }
+
+                if (showScheduleReplyDialog) {
+                    var selectedSendAt by remember {
+                        mutableLongStateOf(com.phantom.checker.service.ScheduledReplyManager.defaultNextMorningMillis())
+                    }
+                    val formattedTime = remember(selectedSendAt) {
+                        PhantomPrefs.formatMessageTime(ctx, selectedSendAt, includeDate = true)
+                    }
+                    val isSensitive = remember(replyText) {
+                        com.phantom.checker.service.ScheduledReplyManager.containsSensitiveKeywords(replyText)
+                    }
+                    AlertDialog(
+                        onDismissRequest = { showScheduleReplyDialog = false },
+                        title = { Text(stringResource(R.string.scheduled_reply_dialog_title)) },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = stringResource(R.string.scheduled_reply_selected_time, formattedTime),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    FilterChip(
+                                        selected = false,
+                                        onClick = {
+                                            selectedSendAt = com.phantom.checker.service.ScheduledReplyManager.defaultNextMorningMillis()
+                                        },
+                                        label = { Text(stringResource(R.string.scheduled_reply_preset_tomorrow_morning)) }
+                                    )
+                                    FilterChip(
+                                        selected = false,
+                                        onClick = { selectedSendAt = System.currentTimeMillis() + 60L * 60L * 1000L },
+                                        label = { Text(stringResource(R.string.scheduled_reply_preset_1h)) }
+                                    )
+                                    FilterChip(
+                                        selected = false,
+                                        onClick = { selectedSendAt = System.currentTimeMillis() + 3L * 60L * 60L * 1000L },
+                                        label = { Text(stringResource(R.string.scheduled_reply_preset_3h)) }
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    OutlinedButton(onClick = { selectedSendAt += 60L * 60L * 1000L }) { Text("+1h") }
+                                    OutlinedButton(onClick = { selectedSendAt += 15L * 60L * 1000L }) { Text("+15m") }
+                                }
+                                if (isSensitive) {
+                                    Text(
+                                        text = stringResource(R.string.scheduled_reply_sensitive_hint),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            Button(
+                                enabled = replyText.isNotBlank(),
+                                onClick = {
+                                    val draft = replyText.trim()
+                                    val sendAt = selectedSendAt
+                                    val lastMsg = messages.lastOrNull()
+                                    val targetSender = lastMsg?.sender?.ifBlank { displayTitle } ?: displayTitle
+                                    showScheduleReplyDialog = false
+                                    replyText = ""
+                                    scope.launch {
+                                        com.phantom.checker.service.ScheduledReplyManager.scheduleReply(
+                                            ctx = appCtx,
+                                            packageName = packageName,
+                                            appLabel = appLabel,
+                                            sender = targetSender,
+                                            conversationKey = conversationKey,
+                                            draftText = draft,
+                                            sendAt = sendAt
+                                        )
+                                        val timeLabel = PhantomPrefs.formatMessageTime(ctx, sendAt, includeDate = true)
+                                        snackbarHostState.showSnackbar(
+                                            resCtx.getString(R.string.scheduled_reply_queued_toast, timeLabel)
+                                        )
+                                    }
+                                }
+                            ) {
+                                Text(stringResource(R.string.scheduled_reply_btn))
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showScheduleReplyDialog = false }) {
+                                Text(stringResource(R.string.common_cancel))
+                            }
+                        }
+                    )
+                }
+
                 Surface(
                     tonalElevation = 3.dp,
                     shadowElevation = 6.dp,
@@ -1008,25 +1114,66 @@ fun ConversationScreen(
                         .navigationBarsPadding()
                         .imePadding()
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = replyText,
-                            onValueChange = { replyText = it },
-                            modifier = Modifier.weight(1f),
-                            placeholder = { Text(stringResource(R.string.conv_s_5c8ecf, displayTitle)) },
-                            maxLines = 3,
-                            enabled = !isSendingReply,
-                            shape = RoundedCornerShape(22.dp)
-                        )
-                        IconButton(
-                            enabled = replyText.isNotBlank() && !isSendingReply,
-                            onClick = {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        pendingScheduledReplies.forEach { sr ->
+                            val srTime = remember(sr.sendAt) {
+                                PhantomPrefs.formatMessageTime(ctx, sr.sendAt, includeDate = true)
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.scheduled_reply_pending_banner, srTime, sr.draftText),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(
+                                    onClick = {
+                                        scope.launch {
+                                            com.phantom.checker.service.ScheduledReplyManager.cancelReply(appCtx, sr.id)
+                                            snackbarHostState.showSnackbar(resCtx.getString(R.string.scheduled_reply_cancelled_toast))
+                                        }
+                                    }
+                                ) {
+                                    Text(stringResource(R.string.common_cancel), style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = replyText,
+                                onValueChange = { replyText = it },
+                                modifier = Modifier.weight(1f),
+                                placeholder = { Text(stringResource(R.string.conv_s_5c8ecf, displayTitle)) },
+                                maxLines = 3,
+                                enabled = !isSendingReply,
+                                shape = RoundedCornerShape(22.dp)
+                            )
+                            IconButton(
+                                enabled = replyText.isNotBlank() && !isSendingReply,
+                                onClick = { showScheduleReplyDialog = true }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.DateRange,
+                                    contentDescription = stringResource(R.string.scheduled_reply_btn)
+                                )
+                            }
+                            IconButton(
+                                enabled = replyText.isNotBlank() && !isSendingReply,
+                                onClick = {
                                 val textToSend = replyText.trim()
                                 if (textToSend.isEmpty() || isSendingReply) return@IconButton
                                 isSendingReply = true
@@ -1129,6 +1276,7 @@ fun ConversationScreen(
                                 )
                             }
                         }
+                    }
                     }
                 }
             }

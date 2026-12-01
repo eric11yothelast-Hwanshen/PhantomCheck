@@ -169,57 +169,64 @@ class ReplyProxyReceiver : BroadcastReceiver() {
                             return@launch
                         }
                         val effectiveConvKey = session.conversationKey.ifBlank { session.sender }
-                        val res = NotificationCollectorService.sendReplyToNotification(
-                            context = appCtx,
-                            packageName = session.packageName,
-                            sender = session.sender,
-                            contentSnippet = session.originalSnippet,
-                            replyText = replyText,
-                            conversationKey = effectiveConvKey
-                        )
-                        when (res) {
-                            is NotificationCollectorService.Companion.ReplySendResult.Success -> {
-                                Log.d(TAG, "Proxy reply sent pkg=${session.packageName} sender=${session.sender} convKey=$effectiveConvKey")
-                                AppDatabaseHolder.db(appCtx).messageDao().insert(
-                                    com.phantom.checker.data.MessageEntity(
-                                        packageName = session.packageName,
-                                        appLabel = session.appLabel,
-                                        sender = "我",
-                                        content = replyText,
-                                        timestamp = System.currentTimeMillis(),
-                                        riskScore = 0,
-                                        riskLabel = "",
-                                        riskReason = "",
-                                        isRead = true,
-                                        conversationKey = effectiveConvKey,
-                                        dedupKey = null,
-                                        isOwn = true
+                        // #660 通知一鍵快速回覆進入 5 秒撤回緩衝（點擊撤回即取消，逾時自動送出）
+                        UndoSendBuffer.enqueue(
+                            ctx = appCtx,
+                            targetLabel = session.sender,
+                            previewText = replyText
+                        ) {
+                            val res = NotificationCollectorService.sendReplyToNotification(
+                                context = appCtx,
+                                packageName = session.packageName,
+                                sender = session.sender,
+                                contentSnippet = session.originalSnippet,
+                                replyText = replyText,
+                                conversationKey = effectiveConvKey
+                            )
+                            when (res) {
+                                is NotificationCollectorService.Companion.ReplySendResult.Success -> {
+                                    Log.d(TAG, "Proxy reply sent pkg=${session.packageName} sender=${session.sender} convKey=$effectiveConvKey")
+                                    AppDatabaseHolder.db(appCtx).messageDao().insert(
+                                        com.phantom.checker.data.MessageEntity(
+                                            packageName = session.packageName,
+                                            appLabel = session.appLabel,
+                                            sender = "我",
+                                            content = replyText,
+                                            timestamp = System.currentTimeMillis(),
+                                            riskScore = 0,
+                                            riskLabel = "",
+                                            riskReason = "",
+                                            isRead = true,
+                                            conversationKey = effectiveConvKey,
+                                            dedupKey = null,
+                                            isOwn = true
+                                        )
                                     )
-                                )
-                                ReplyProxyManager.appendMessageAndNotify(
-                                    ctx = appCtx,
-                                    sessionKey = sessionKey,
-                                    isSelf = true,
-                                    text = replyText
-                                )
-                            }
-                            is NotificationCollectorService.Companion.ReplySendResult.Unavailable -> {
-                                Log.w(TAG, "Proxy reply unavailable pkg=${session.packageName} reason=${res.reason}")
-                                if (isGenuineSmsFallbackAllowed(appCtx, session)) {
-                                    // 僅真正簡訊來源才提供付費簡訊替代選項，且須經使用者點擊確認按鈕才發送
-                                    ReplyProxyManager.requestSmsFallbackConfirmation(
-                                        ctx = appCtx,
-                                        sessionKey = sessionKey,
-                                        pendingReplyText = replyText,
-                                        noticeText = com.phantom.checker.PhantomApplication.str(R.string.notif_reply_rx_s_74cc37)
-                                    )
-                                } else {
                                     ReplyProxyManager.appendMessageAndNotify(
                                         ctx = appCtx,
                                         sessionKey = sessionKey,
-                                        isSelf = false,
-                                        text = com.phantom.checker.PhantomApplication.str(R.string.notif_reply_rx_s_74cc37)
+                                        isSelf = true,
+                                        text = replyText
                                     )
+                                }
+                                is NotificationCollectorService.Companion.ReplySendResult.Unavailable -> {
+                                    Log.w(TAG, "Proxy reply unavailable pkg=${session.packageName} reason=${res.reason}")
+                                    if (isGenuineSmsFallbackAllowed(appCtx, session)) {
+                                        // 僅真正簡訊來源才提供付費簡訊替代選項，且須經使用者點擊確認按鈕才發送
+                                        ReplyProxyManager.requestSmsFallbackConfirmation(
+                                            ctx = appCtx,
+                                            sessionKey = sessionKey,
+                                            pendingReplyText = replyText,
+                                            noticeText = com.phantom.checker.PhantomApplication.str(R.string.notif_reply_rx_s_74cc37)
+                                        )
+                                    } else {
+                                        ReplyProxyManager.appendMessageAndNotify(
+                                            ctx = appCtx,
+                                            sessionKey = sessionKey,
+                                            isSelf = false,
+                                            text = com.phantom.checker.PhantomApplication.str(R.string.notif_reply_rx_s_74cc37)
+                                        )
+                                    }
                                 }
                             }
                         }

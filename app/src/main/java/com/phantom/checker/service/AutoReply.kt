@@ -138,15 +138,25 @@ class SmsAutoReplyReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 if (!canReply(appCtx, sender)) return@launch
-                val smsManager = resolveSmsManager(appCtx, subId) ?: return@launch
-                val parts = smsManager.divideMessage(template)
-                if (parts.isNullOrEmpty()) return@launch
-                smsManager.sendMultipartTextMessage(sender, null, parts, null, null)
-                recordReply(appCtx, sender)
-            } catch (e: SecurityException) {
-                Log.w(TAG, "Auto-reply SEND_SMS SecurityException sender=$sender", e)
-            } catch (e: Exception) {
-                Log.e(TAG, "Auto-reply sendMultipartTextMessage failed sender=$sender", e)
+                // #660 5 秒撤回緩衝：所有既有防護（關鍵字/短網址/^09\d{8}$/4h 冷卻/每日 3 次/22:00-08:00）全數通過後才入隊
+                UndoSendBuffer.enqueue(
+                    ctx = appCtx,
+                    targetLabel = sender,
+                    previewText = template
+                ) {
+                    try {
+                        if (!canReply(appCtx, sender)) return@enqueue
+                        val smsManager = resolveSmsManager(appCtx, subId) ?: return@enqueue
+                        val parts = smsManager.divideMessage(template)
+                        if (parts.isNullOrEmpty()) return@enqueue
+                        smsManager.sendMultipartTextMessage(sender, null, parts, null, null)
+                        recordReply(appCtx, sender)
+                    } catch (e: SecurityException) {
+                        Log.w(TAG, "Auto-reply SEND_SMS SecurityException sender=$sender", e)
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Auto-reply sendMultipartTextMessage failed sender=$sender", e)
+                    }
+                }
             } finally {
                 try {
                     pendingResult.finish()
