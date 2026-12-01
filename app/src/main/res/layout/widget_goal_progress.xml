@@ -33,6 +33,13 @@
             android:textSize="12sp"
             android:textStyle="bold" />
 
+        <ImageView
+            android:id="@+id/widget_goal_ring"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:layout_marginEnd="6dp"
+            android:contentDescription="@null" />
+
         <TextView
             android:id="@+id/widget_goal_ratio"
             android:layout_width="wrap_content"

@@ -13,4 +13,11 @@
     <color name="widget_accent">#5B21B6</color>
     <color name="widget_scam">#DC2626</color>
     <color name="widget_bar_track">#E7E2F4</color>
+    <color name="widget_glass_start">#EBFAF8FF</color>
+    <color name="widget_glass_end">#DCF1ECF9</color>
+    <color name="widget_glass_stroke">#BFFFFFFF</color>
+    <color name="widget_risk_alert">#B91C1C</color>
+    <color name="widget_pending_reply">#0369A1</color>
+    <color name="widget_ai_reasoning">#6B21A8</color>
+    <color name="widget_safe_archived">#047857</color>
 </resources>

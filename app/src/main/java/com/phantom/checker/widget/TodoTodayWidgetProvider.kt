@@ -56,6 +56,22 @@ class TodoTodayWidgetProvider : AppWidgetProvider() {
             }
             return
         }
+        if (intent.action == ACTION_WIDGET_MANUAL_REFRESH) {
+            val appCtx = context.applicationContext
+            val pendingResult = goAsync()
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    withTimeout(8_500L) {
+                        lastSnapshot = null
+                        refreshNow(appCtx)
+                    }
+                } catch (_: Exception) {
+                } finally {
+                    pendingResult.finish()
+                }
+            }
+            return
+        }
         super.onReceive(context, intent)
     }
 
@@ -98,9 +114,11 @@ class TodoTodayWidgetProvider : AppWidgetProvider() {
 
     companion object {
         const val ACTION_TOGGLE_TODO = "com.phantom.checker.widget.ACTION_TODO_TODAY_TOGGLE"
+        const val ACTION_WIDGET_MANUAL_REFRESH = "com.phantom.checker.widget.ACTION_TODO_TODAY_REFRESH"
         const val EXTRA_TODO_ID = "extra_todo_today_id"
         private const val MAX_ITEMS = 4
         private const val OPEN_APP_REQUEST_CODE = 2101
+        private const val REFRESH_REQUEST_CODE = 2102
         private const val TOGGLE_REQUEST_CODE_BASE = 2110
 
         private data class TodayTodosData(
@@ -197,8 +215,31 @@ class TodoTodayWidgetProvider : AppWidgetProvider() {
                 R.id.widget_todo_today_time4
             )
 
+            val refreshIntent = Intent(context, TodoTodayWidgetProvider::class.java).apply {
+                action = ACTION_WIDGET_MANUAL_REFRESH
+            }
+            val refreshPending = PendingIntent.getBroadcast(
+                context,
+                REFRESH_REQUEST_CODE,
+                refreshIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val completionRatio = if (data.totalCount <= 0) 1f else (1f - (data.totalCount.coerceAtMost(10) / 10f)).coerceIn(0.15f, 0.95f)
+            val ringBmp = WidgetRingRenderer.renderProgressRing(
+                progress = completionRatio,
+                arcColor = androidx.core.content.ContextCompat.getColor(
+                    context,
+                    if (data.totalCount <= 0) R.color.widget_safe_archived else R.color.widget_pending_reply
+                ),
+                trackColor = androidx.core.content.ContextCompat.getColor(context, R.color.widget_bar_track),
+                textColor = androidx.core.content.ContextCompat.getColor(context, R.color.widget_text_primary),
+                centerLabel = if (data.totalCount <= 0) "✓" else data.totalCount.toString(),
+            )
+
             return RemoteViews(context.packageName, R.layout.widget_todo_today).apply {
                 setTextViewText(R.id.widget_todo_today_header, resCtx.getString(R.string.widget_todo_today_title))
+                setImageViewBitmap(R.id.widget_todo_ring, ringBmp)
+                setOnClickPendingIntent(R.id.widget_todo_refresh, refreshPending)
                 setTextViewText(
                     R.id.widget_todo_today_count,
                     if (data.totalCount <= 0) "" else data.totalCount.toString()

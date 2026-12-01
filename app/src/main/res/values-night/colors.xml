@@ -7,4 +7,11 @@
     <color name="widget_accent">#C4B5FD</color>
     <color name="widget_scam">#F87171</color>
     <color name="widget_bar_track">#2B233F</color>
+    <color name="widget_glass_start">#D9161124</color>
+    <color name="widget_glass_end">#CC241C38</color>
+    <color name="widget_glass_stroke">#24FFFFFF</color>
+    <color name="widget_risk_alert">#FF7B72</color>
+    <color name="widget_pending_reply">#38BDF8</color>
+    <color name="widget_ai_reasoning">#D8B4FE</color>
+    <color name="widget_safe_archived">#34D399</color>
 </resources>

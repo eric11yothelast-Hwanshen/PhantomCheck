@@ -33,13 +33,31 @@
             android:textSize="12sp"
             android:textStyle="bold" />
 
+        <ImageView
+            android:id="@+id/widget_todo_ring"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:layout_marginEnd="4dp"
+            android:contentDescription="@null" />
+
         <TextView
             android:id="@+id/widget_todo_today_count"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginEnd="4dp"
             android:text=""
             android:textColor="@color/widget_text_secondary"
             android:textSize="10sp" />
+
+        <ImageView
+            android:id="@+id/widget_todo_refresh"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:padding="3dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/widget_manual_refresh"
+            android:src="@drawable/ic_widget_refresh"
+            android:tint="@color/widget_text_secondary" />
     </LinearLayout>
 
     <TextView

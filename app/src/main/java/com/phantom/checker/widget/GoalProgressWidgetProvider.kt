@@ -142,13 +142,23 @@ class GoalProgressWidgetProvider : AppWidgetProvider() {
                     setViewVisibility(R.id.widget_goal_empty, View.VISIBLE)
                     setTextViewText(R.id.widget_goal_empty, resCtx.getString(R.string.widget_goal_progress_empty))
                     setViewVisibility(R.id.widget_goal_content, View.GONE)
+                    setViewVisibility(R.id.widget_goal_ring, View.GONE)
                     setTextViewText(R.id.widget_goal_ratio, "")
                 } else {
                     val g = item.goal
                     val target = g.targetCount.coerceAtLeast(1)
                     val completed = item.completedCount.coerceIn(0, target)
+                    val progress = (completed.toFloat() / target.toFloat()).coerceIn(0f, 1f)
+                    val ringBmp = WidgetRingRenderer.renderProgressRing(
+                        progress = progress,
+                        arcColor = androidx.core.content.ContextCompat.getColor(context, R.color.widget_safe_archived),
+                        trackColor = androidx.core.content.ContextCompat.getColor(context, R.color.widget_bar_track),
+                        textColor = androidx.core.content.ContextCompat.getColor(context, R.color.widget_text_primary),
+                    )
                     setViewVisibility(R.id.widget_goal_empty, View.GONE)
                     setViewVisibility(R.id.widget_goal_content, View.VISIBLE)
+                    setViewVisibility(R.id.widget_goal_ring, View.VISIBLE)
+                    setImageViewBitmap(R.id.widget_goal_ring, ringBmp)
                     setTextViewText(R.id.widget_goal_ratio, "${item.completedCount}/$target")
                     setTextViewText(R.id.widget_goal_name, g.title)
                     setProgressBar(R.id.widget_goal_progress_bar, target, completed, false)

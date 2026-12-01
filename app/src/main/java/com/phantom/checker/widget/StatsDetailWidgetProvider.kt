@@ -30,6 +30,42 @@ import kotlin.math.roundToInt
  */
 class StatsDetailWidgetProvider : AppWidgetProvider() {
 
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == ACTION_WIDGET_MANUAL_REFRESH) {
+            val appCtx = context.applicationContext
+            val pendingResult = goAsync()
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    kotlinx.coroutines.withTimeout(8_500L) {
+                        lastDetailSig = null
+                        val mgr = AppWidgetManager.getInstance(appCtx)
+                        val ids = mgr.getAppWidgetIds(ComponentName(appCtx, StatsDetailWidgetProvider::class.java))
+                        if (ids.isNotEmpty()) {
+                            val startOfDay = NotificationCollectorService.startOfTodayMillis()
+                            val snap = AppDatabaseHolder.db(appCtx).messageDao().statsSnapshot(startOfDay)
+                            val dayData = loadSevenDayCounts(appCtx)
+                            val views = buildRemoteViews(
+                                context = appCtx,
+                                today = snap.today,
+                                unread = snap.unread,
+                                scam = snap.scam,
+                                dayCounts = dayData.first,
+                                dayLabels = dayData.second,
+                                recentPkgs = snap.recentPackages().take(3)
+                            )
+                            mgr.updateAppWidget(ids, views)
+                        }
+                    }
+                } catch (_: Exception) {
+                } finally {
+                    pendingResult.finish()
+                }
+            }
+            return
+        }
+        super.onReceive(context, intent)
+    }
+
     override fun onUpdate(
         context: Context,
         appWidgetManager: AppWidgetManager,
@@ -98,7 +134,9 @@ class StatsDetailWidgetProvider : AppWidgetProvider() {
     )
 
     companion object {
+        const val ACTION_WIDGET_MANUAL_REFRESH = "com.phantom.checker.widget.ACTION_STATS_DETAIL_REFRESH"
         private const val WIDGET_CLICK_REQUEST_CODE = 2003
+        private const val WIDGET_REFRESH_REQUEST_CODE = 2004
         private const val BAR_MAX_HEIGHT_DP = 38f
         private const val BAR_MIN_HEIGHT_DP = 2f
         private val DAY_KEY_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd", Locale.US)
@@ -248,10 +286,32 @@ class StatsDetailWidgetProvider : AppWidgetProvider() {
             val minPx = (BAR_MIN_HEIGHT_DP * density).roundToInt().coerceAtLeast(2)
             val maxCount = (dayCounts.maxOrNull() ?: 0).coerceAtLeast(1)
 
+            val refreshIntent = Intent(context, StatsDetailWidgetProvider::class.java).apply {
+                action = ACTION_WIDGET_MANUAL_REFRESH
+            }
+            val refreshPending = PendingIntent.getBroadcast(
+                context,
+                WIDGET_REFRESH_REQUEST_CODE,
+                refreshIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val safeRatio = if (today <= 0) 1f else ((today - scam).coerceAtLeast(0).toFloat() / today.toFloat()).coerceIn(0f, 1f)
+            val ringBmp = WidgetRingRenderer.renderProgressRing(
+                progress = safeRatio,
+                arcColor = androidx.core.content.ContextCompat.getColor(
+                    context,
+                    if (scam > 0) R.color.widget_risk_alert else R.color.widget_safe_archived
+                ),
+                trackColor = androidx.core.content.ContextCompat.getColor(context, R.color.widget_bar_track),
+                textColor = androidx.core.content.ContextCompat.getColor(context, R.color.widget_text_primary),
+            )
+
             return RemoteViews(context.packageName, R.layout.widget_stats_detail).apply {
                 setTextViewText(R.id.widget_detail_today_count, today.toString())
                 setTextViewText(R.id.widget_detail_unread_count, unread.toString())
                 setTextViewText(R.id.widget_detail_scam_count, scam.toString())
+                setImageViewBitmap(R.id.widget_detail_ring, ringBmp)
+                setOnClickPendingIntent(R.id.widget_detail_refresh, refreshPending)
                 setOnClickPendingIntent(R.id.widget_root, pendingIntent)
 
                 for (i in 0 until 7) {

@@ -3457,4 +3457,6 @@
     <string name="health_status_ok">OK</string>
     <string name="health_status_optional">Optional</string>
     <string name="health_action_fix">Fix</string>
+    <!-- #662 Batch 7: Widget Modernization -->
+    <string name="widget_manual_refresh">Refresh widget</string>
 </resources>
