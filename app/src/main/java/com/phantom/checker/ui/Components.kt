@@ -696,24 +696,8 @@ fun PhantomBackgroundBox(
 
     val highContrast = LocalHighContrast.current
     val isDark = fallbackBg.luminance() < 0.5f
+    val onSurface = MaterialTheme.colorScheme.onSurface
     val scrimPref = ThemePreferences.getBackgroundScrimPercent(ctx)
-    val scrimColor = if (isDark) Color.Black else fallbackBg
-    val scrimAlpha = if (scrimPref < 0) {
-        when {
-            highContrast && isDark -> 0.84f
-            highContrast && !isDark -> 0.94f
-            isDark -> 0.60f
-            else -> 0.84f
-        }
-    } else {
-        val raw = (scrimPref / 100f).coerceIn(0f, 1f)
-        when {
-            highContrast && isDark -> raw.coerceAtLeast(0.78f)
-            highContrast && !isDark -> raw.coerceAtLeast(0.88f)
-            !isDark -> raw.coerceAtLeast(0.72f)
-            else -> raw
-        }
-    }
 
     BoxWithConstraints(
         modifier = modifier
@@ -722,11 +706,45 @@ fun PhantomBackgroundBox(
     ) {
         val targetW = constraints.maxWidth
         val targetH = constraints.maxHeight
+        val cacheKey = "${bgFile.absolutePath}:${bgFile.lastModified()}:$bgVersion"
         var bitmap by remember(bgFile.absolutePath, bgFile.lastModified(), targetW, targetH, bgVersion) {
             mutableStateOf<ImageBitmap?>(null)
         }
-        LaunchedEffect(bgFile.absolutePath, bgFile.lastModified(), targetW, targetH, bgVersion) {
-            bitmap = BackgroundImageHelper.loadBackgroundBitmap(ctx, bgFile, targetW, targetH)
+        var scrimInfo by remember(cacheKey, isDark, highContrast) {
+            mutableStateOf<com.phantom.checker.ui.theme.WallpaperScrimInfo?>(null)
+        }
+        LaunchedEffect(bgFile.absolutePath, bgFile.lastModified(), targetW, targetH, bgVersion, isDark, highContrast) {
+            val loaded = BackgroundImageHelper.loadBackgroundBitmap(ctx, bgFile, targetW, targetH)
+            bitmap = loaded
+            if (loaded != null) {
+                scrimInfo = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    com.phantom.checker.ui.theme.WallpaperPaletteExtractor.extract(
+                        imageBitmap = loaded,
+                        isDark = isDark,
+                        highContrast = highContrast,
+                        onSurface = onSurface,
+                        cacheKey = cacheKey,
+                    )
+                }
+            }
+        }
+        val scrimColor = scrimInfo?.scrimTint ?: if (isDark) Color(0xFF0E0A18) else fallbackBg
+        val autoAlpha = scrimInfo?.recommendedAlpha ?: when {
+            highContrast && isDark -> 0.84f
+            highContrast && !isDark -> 0.92f
+            isDark -> 0.58f
+            else -> 0.82f
+        }
+        val scrimAlpha = if (scrimPref < 0) {
+            autoAlpha
+        } else {
+            val raw = (scrimPref / 100f).coerceIn(0f, 1f)
+            when {
+                highContrast && isDark -> raw.coerceAtLeast(0.84f)
+                highContrast && !isDark -> raw.coerceAtLeast(0.92f)
+                !isDark -> raw.coerceAtLeast(0.74f)
+                else -> raw.coerceAtLeast(0.48f)
+            }
         }
         bitmap?.let { bmp ->
             Image(

@@ -98,4 +98,123 @@ object DesktopBackgroundHelper {
         }
         return resultRef.get()
     }
+
+    private val scrimCache = LinkedHashMap<String, Pair<androidx.compose.ui.graphics.Color, Float>>(8, 0.75f, true)
+
+    /**
+     * #662 桌面自訂桌布 16×16 主色提取＋動態 WCAG AA Scrim 計算（快取於 path + lastModified）。
+     */
+    fun extractDominantScrim(
+        path: String,
+        isLight: Boolean,
+        isHighContrast: Boolean,
+    ): Pair<androidx.compose.ui.graphics.Color, Float>? {
+        if (path.isBlank()) return null
+        val file = File(path)
+        if (!file.exists() || !file.isFile) return null
+        val key = "${file.absolutePath}:${file.lastModified()}:$isLight:$isHighContrast"
+        synchronized(scrimCache) {
+            scrimCache[key]?.let { return it }
+        }
+        val computed = runCatching {
+            val img = javax.imageio.ImageIO.read(file) ?: return@runCatching null
+            val sample = java.awt.image.BufferedImage(16, 16, java.awt.image.BufferedImage.TYPE_INT_RGB)
+            val g2 = sample.createGraphics()
+            try {
+                g2.setRenderingHint(
+                    java.awt.RenderingHints.KEY_INTERPOLATION,
+                    java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR
+                )
+                g2.drawImage(img, 0, 0, 16, 16, null)
+            } finally {
+                g2.dispose()
+            }
+            var sumR = 0.0
+            var sumG = 0.0
+            var sumB = 0.0
+            val hueBins = FloatArray(12)
+            val binR = FloatArray(12)
+            val binG = FloatArray(12)
+            val binB = FloatArray(12)
+            val hsb = FloatArray(3)
+            for (y in 0 until 16) {
+                for (x in 0 until 16) {
+                    val rgb = sample.getRGB(x, y)
+                    val ri = (rgb shr 16) and 0xFF
+                    val gi = (rgb shr 8) and 0xFF
+                    val bi = rgb and 0xFF
+                    sumR += ri / 255.0
+                    sumG += gi / 255.0
+                    sumB += bi / 255.0
+                    java.awt.Color.RGBtoHSB(ri, gi, bi, hsb)
+                    if (hsb[1] >= 0.08f && hsb[2] >= 0.10f) {
+                        val bin = ((hsb[0] * 12f).toInt()).coerceIn(0, 11)
+                        val w = hsb[1] * (0.4f + 0.6f * hsb[2])
+                        hueBins[bin] += w
+                        binR[bin] += (ri / 255f) * w
+                        binG[bin] += (gi / 255f) * w
+                        binB[bin] += (bi / 255f) * w
+                    }
+                }
+            }
+            val avgBg = androidx.compose.ui.graphics.Color(
+                (sumR / 256.0).toFloat().coerceIn(0f, 1f),
+                (sumG / 256.0).toFloat().coerceIn(0f, 1f),
+                (sumB / 256.0).toFloat().coerceIn(0f, 1f),
+                1f
+            )
+            var bestBin = -1
+            var bestW = 0f
+            for (i in 0 until 12) {
+                if (hueBins[i] > bestW) {
+                    bestW = hueBins[i]
+                    bestBin = i
+                }
+            }
+            val dom = if (bestBin >= 0 && bestW > 0f) {
+                val r = (binR[bestBin] / bestW).coerceIn(0f, 1f)
+                val g = (binG[bestBin] / bestW).coerceIn(0f, 1f)
+                val b = (binB[bestBin] / bestW).coerceIn(0f, 1f)
+                java.awt.Color.RGBtoHSB((r * 255).toInt(), (g * 255).toInt(), (b * 255).toInt(), hsb)
+                hsb[1] = minOf(hsb[1], 0.20f)
+                hsb[2] = if (isLight) maxOf(hsb[2], 0.90f) else minOf(hsb[2], 0.24f)
+                val cInt = java.awt.Color.HSBtoRGB(hsb[0], hsb[1], hsb[2])
+                androidx.compose.ui.graphics.Color(0xFF000000L or (cInt.toLong() and 0xFFFFFFL))
+            } else {
+                if (isLight) androidx.compose.ui.graphics.Color(0xFFE2E8F0) else androidx.compose.ui.graphics.Color(0xFF0A0E17)
+            }
+            val baseTint = if (isLight) androidx.compose.ui.graphics.Color(0xFFFAF8FF) else androidx.compose.ui.graphics.Color(0xFF0A0E17)
+            val wBase = if (isLight) 0.88f else 0.85f
+            val tint = androidx.compose.ui.graphics.Color(
+                red = (baseTint.red * wBase + dom.red * (1f - wBase)).coerceIn(0f, 1f),
+                green = (baseTint.green * wBase + dom.green * (1f - wBase)).coerceIn(0f, 1f),
+                blue = (baseTint.blue * wBase + dom.blue * (1f - wBase)).coerceIn(0f, 1f),
+                alpha = 1f
+            )
+            val textColor = if (isLight) androidx.compose.ui.graphics.Color(0xFF0F172A) else androidx.compose.ui.graphics.Color(0xFFEBF1F8)
+            val minRatio = if (isHighContrast) 7.0 else 4.5
+            var alpha = when {
+                isHighContrast && isLight -> 0.88f
+                isHighContrast && !isLight -> 0.78f
+                isLight -> 0.76f
+                else -> 0.52f
+            }
+            while (alpha < 0.94f) {
+                val eff = DesktopThemeTokens.compositeOver(tint.copy(alpha = alpha), avgBg)
+                if (DesktopThemeTokens.contrastRatio(textColor, eff) >= minRatio) break
+                alpha = (alpha + 0.04f).coerceAtMost(0.94f)
+            }
+            tint to alpha
+        }.getOrNull()
+        if (computed != null) {
+            synchronized(scrimCache) {
+                if (scrimCache.size >= 8) {
+                    val firstKey = scrimCache.keys.firstOrNull()
+                    if (firstKey != null) scrimCache.remove(firstKey)
+                }
+                scrimCache[key] = computed
+            }
+        }
+        return computed
+    }
 }

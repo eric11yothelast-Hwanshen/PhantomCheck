@@ -312,6 +312,116 @@ val androidx.compose.material3.ColorScheme.warningContainer: Color
 val androidx.compose.material3.ColorScheme.onWarningContainer: Color
     @Composable get() = LocalPhantomColors.current.onWarningContainer
 
+/**
+ * #662 統一語意色彩 Token（只增不刪）：品牌主色、高風險詐騙琥珀紅脈衝、待處理回覆電光藍、
+ * AI 推理中極光紫漸層、已歸檔／安全翡翠綠；均滿足 WCAG AA（HC ≥ 7.0）。
+ */
+@androidx.compose.runtime.Immutable
+data class PhantomSemanticColors(
+    val brandPrimary: Color,
+    val brandPrimaryContainer: Color,
+    val brandPrimaryBorder: Color,
+    val riskAlert: Color,
+    val riskAlertContainer: Color,
+    val riskPulseGlowStart: Color,
+    val riskPulseGlowEnd: Color,
+    val riskAlertBorder: Color,
+    val pendingReply: Color,
+    val pendingReplyContainer: Color,
+    val pendingReplyBorder: Color,
+    val aiReasoning: Color,
+    val aiReasoningContainer: Color,
+    val aiAuroraStops: List<Color>,
+    val safeArchived: Color,
+    val safeArchivedContainer: Color,
+    val safeArchivedBorder: Color,
+)
+
+private val PhantomLightSemanticColors = PhantomSemanticColors(
+    brandPrimary = Color(0xFF5B21B6),
+    brandPrimaryContainer = Color(0xFFEDE9FE),
+    brandPrimaryBorder = Color(0xFF5B21B6).copy(alpha = 0.25f),
+    riskAlert = Color(0xFFB91C1C),
+    riskAlertContainer = Color(0xFFFEE2E2),
+    riskPulseGlowStart = Color(0xFFD97706),
+    riskPulseGlowEnd = Color(0xFFDC2626),
+    riskAlertBorder = Color(0xFFDC2626).copy(alpha = 0.45f),
+    pendingReply = Color(0xFF0369A1),
+    pendingReplyContainer = Color(0xFFE0F2FE),
+    pendingReplyBorder = Color(0xFF0284C7).copy(alpha = 0.30f),
+    aiReasoning = Color(0xFF6B21A8),
+    aiReasoningContainer = Color(0xFFF3E8FF),
+    aiAuroraStops = listOf(Color(0xFF7C3AED), Color(0xFF4F46E5), Color(0xFF0284C7)),
+    safeArchived = Color(0xFF047857),
+    safeArchivedContainer = Color(0xFFD1FAE5),
+    safeArchivedBorder = Color(0xFF059669).copy(alpha = 0.30f),
+)
+
+private val PhantomDarkSemanticColors = PhantomSemanticColors(
+    brandPrimary = Color(0xFFC4B5FD),
+    brandPrimaryContainer = Color(0xFF2E1065),
+    brandPrimaryBorder = Color(0xFF8B5CF6).copy(alpha = 0.35f),
+    riskAlert = Color(0xFFFF7B72),
+    riskAlertContainer = Color(0xFF3B1219),
+    riskPulseGlowStart = Color(0xFFF59E0B),
+    riskPulseGlowEnd = Color(0xFFEF4444),
+    riskAlertBorder = Color(0xFFEF4444).copy(alpha = 0.50f),
+    pendingReply = Color(0xFF38BDF8),
+    pendingReplyContainer = Color(0xFF0C2D48),
+    pendingReplyBorder = Color(0xFF38BDF8).copy(alpha = 0.35f),
+    aiReasoning = Color(0xFFD8B4FE),
+    aiReasoningContainer = Color(0xFF241445),
+    aiAuroraStops = listOf(Color(0xFFA855F7), Color(0xFF6366F1), Color(0xFF38BDF8)),
+    safeArchived = Color(0xFF34D399),
+    safeArchivedContainer = Color(0xFF0A2E23),
+    safeArchivedBorder = Color(0xFF10B981).copy(alpha = 0.32f),
+)
+
+private val PhantomHighContrastLightSemanticColors = PhantomSemanticColors(
+    brandPrimary = Color(0xFF3B0764),
+    brandPrimaryContainer = Color(0xFFEDE9FE),
+    brandPrimaryBorder = Color(0xFF3B0764).copy(alpha = 0.65f),
+    riskAlert = Color(0xFF7F1D1D),
+    riskAlertContainer = Color(0xFFFEE2E2),
+    riskPulseGlowStart = Color(0xFF92400E),
+    riskPulseGlowEnd = Color(0xFF991B1B),
+    riskAlertBorder = Color(0xFF991B1B).copy(alpha = 0.75f),
+    pendingReply = Color(0xFF0C4A6E),
+    pendingReplyContainer = Color(0xFFE0F2FE),
+    pendingReplyBorder = Color(0xFF0C4A6E).copy(alpha = 0.65f),
+    aiReasoning = Color(0xFF4C1D95),
+    aiReasoningContainer = Color(0xFFF3E8FF),
+    aiAuroraStops = listOf(Color(0xFF5B21B6), Color(0xFF312E81), Color(0xFF0369A1)),
+    safeArchived = Color(0xFF064E3B),
+    safeArchivedContainer = Color(0xFFD1FAE5),
+    safeArchivedBorder = Color(0xFF064E3B).copy(alpha = 0.65f),
+)
+
+private val PhantomHighContrastDarkSemanticColors = PhantomSemanticColors(
+    brandPrimary = Color(0xFFDDD6FE),
+    brandPrimaryContainer = Color(0xFF2E1065),
+    brandPrimaryBorder = Color(0xFFDDD6FE).copy(alpha = 0.70f),
+    riskAlert = Color(0xFFFFA198),
+    riskAlertContainer = Color(0xFF29090D),
+    riskPulseGlowStart = Color(0xFFFBBF24),
+    riskPulseGlowEnd = Color(0xFFF87171),
+    riskAlertBorder = Color(0xFFFFA198).copy(alpha = 0.75f),
+    pendingReply = Color(0xFF7DD3FC),
+    pendingReplyContainer = Color(0xFF0C2D48),
+    pendingReplyBorder = Color(0xFF7DD3FC).copy(alpha = 0.70f),
+    aiReasoning = Color(0xFFE9D5FF),
+    aiReasoningContainer = Color(0xFF241445),
+    aiAuroraStops = listOf(Color(0xFFC084FC), Color(0xFF818CF8), Color(0xFF7DD3FC)),
+    safeArchived = Color(0xFF6EE7B7),
+    safeArchivedContainer = Color(0xFF0A2E23),
+    safeArchivedBorder = Color(0xFF6EE7B7).copy(alpha = 0.70f),
+)
+
+val LocalPhantomSemanticColors = staticCompositionLocalOf { PhantomLightSemanticColors }
+
+val androidx.compose.material3.ColorScheme.phantomSemantic: PhantomSemanticColors
+    @Composable get() = LocalPhantomSemanticColors.current
+
 private val PhantomLightColorScheme = lightColorScheme(
     primary = PhantomColors.DeepPurple,
     onPrimary = Color.White,
@@ -502,6 +612,11 @@ fun PhantomCheckTheme(
         useDarkTheme -> PhantomDarkExtendedColors
         else -> PhantomLightExtendedColors
     }
+    val semanticColors = when {
+        highContrast -> if (useDarkTheme) PhantomHighContrastDarkSemanticColors else PhantomHighContrastLightSemanticColors
+        useDarkTheme -> PhantomDarkSemanticColors
+        else -> PhantomLightSemanticColors
+    }
     if (!view.isInEditMode) {
         val bgArgb = colorScheme.background.toArgb()
         SideEffect {
@@ -518,6 +633,7 @@ fun PhantomCheckTheme(
     CompositionLocalProvider(
         LocalHighContrast provides highContrast,
         LocalPhantomColors provides extendedColors,
+        LocalPhantomSemanticColors provides semanticColors,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

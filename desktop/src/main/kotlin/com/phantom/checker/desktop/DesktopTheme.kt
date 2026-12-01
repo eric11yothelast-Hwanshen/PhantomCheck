@@ -32,6 +32,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -88,7 +90,17 @@ data class DesktopThemeTokens(
     val spacingXl: Dp = 24.dp,
     val radiusSm: Dp = 8.dp,
     val radiusMd: Dp = 12.dp,
-    val radiusLg: Dp = 18.dp
+    val radiusLg: Dp = 18.dp,
+    // #662 unified semantic color tokens (add-only)
+    val riskAlert: Color = Color(0xFFFF7B72),
+    val riskAlertContainer: Color = Color(0xFF3B1219),
+    val pendingReply: Color = Color(0xFF38BDF8),
+    val pendingReplyContainer: Color = Color(0xFF0C2D48),
+    val aiReasoning: Color = Color(0xFFD8B4FE),
+    val aiReasoningContainer: Color = Color(0xFF241445),
+    val aiAuroraStops: List<Color> = listOf(Color(0xFFA855F7), Color(0xFF6366F1), Color(0xFF38BDF8)),
+    val safeArchived: Color = Color(0xFF34D399),
+    val safeArchivedContainer: Color = Color(0xFF0A2E23)
 ) {
     companion object {
         val Default = from(DesktopSettings())
@@ -200,7 +212,16 @@ data class DesktopThemeTokens(
                     disabledAlpha = if (hc) 0.55f else 0.38f,
                     isLight = true,
                     isHighContrast = hc,
-                    cardCornerDp = settings.messageCardCornerDp.dp
+                    cardCornerDp = settings.messageCardCornerDp.dp,
+                    riskAlert = if (hc) Color(0xFF7F1D1D) else Color(0xFFB91C1C),
+                    riskAlertContainer = Color(0xFFFEE2E2),
+                    pendingReply = if (hc) Color(0xFF0C4A6E) else Color(0xFF0369A1),
+                    pendingReplyContainer = Color(0xFFE0F2FE),
+                    aiReasoning = if (hc) Color(0xFF4C1D95) else Color(0xFF6B21A8),
+                    aiReasoningContainer = Color(0xFFF3E8FF),
+                    aiAuroraStops = listOf(Color(0xFF7C3AED), Color(0xFF4F46E5), Color(0xFF0284C7)),
+                    safeArchived = if (hc) Color(0xFF064E3B) else Color(0xFF047857),
+                    safeArchivedContainer = Color(0xFFD1FAE5)
                 )
             }
             val surfBase = if (hc) Color(0xFF0F1626) else Color(0xFF182032)
@@ -234,7 +255,16 @@ data class DesktopThemeTokens(
                 disabledAlpha = if (hc) 0.55f else 0.38f,
                 isLight = false,
                 isHighContrast = hc,
-                cardCornerDp = settings.messageCardCornerDp.dp
+                cardCornerDp = settings.messageCardCornerDp.dp,
+                riskAlert = if (hc) Color(0xFFFFA198) else Color(0xFFFF7B72),
+                riskAlertContainer = if (hc) Color(0xFF29090D) else Color(0xFF3B1219),
+                pendingReply = if (hc) Color(0xFF7DD3FC) else Color(0xFF38BDF8),
+                pendingReplyContainer = Color(0xFF0C2D48),
+                aiReasoning = if (hc) Color(0xFFE9D5FF) else Color(0xFFD8B4FE),
+                aiReasoningContainer = Color(0xFF241445),
+                aiAuroraStops = listOf(Color(0xFFA855F7), Color(0xFF6366F1), Color(0xFF38BDF8)),
+                safeArchived = if (hc) Color(0xFF6EE7B7) else Color(0xFF34D399),
+                safeArchivedContainer = Color(0xFF0A2E23)
             )
         }
     }
@@ -422,19 +452,80 @@ val DesktopSpringOffset = spring<IntOffset>(
     stiffness = Spring.StiffnessMediumLow
 )
 
+/**
+ * #662 桌面端三層空間深度材質分級：
+ * - [SURFACE]：Layer 1 內容表面（1px 內高光邊框）
+ * - [FLOATING]：Layer 2 浮動操作層（popupBg + 14dp 環境陰影 + 強化高光邊框）
+ */
+enum class DesktopGlassTier {
+    SURFACE,
+    FLOATING,
+}
+
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
     containerColor: Color? = null,
     cornerDp: Dp? = null,
+    tier: DesktopGlassTier = DesktopGlassTier.SURFACE,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val tokens = LocalDesktopTokens.current
-    val resolvedBg = containerColor ?: tokens.surface
+    val resolvedBg = containerColor ?: if (tier == DesktopGlassTier.FLOATING) tokens.popupBg else tokens.surface
     val resolvedCorner = cornerDp ?: tokens.cardCornerDp
+    val shape = RoundedCornerShape(resolvedCorner)
+    val cardMod = modifier
+        .let { m ->
+            if (tier == DesktopGlassTier.FLOATING && !tokens.isHighContrast) {
+                m.shadow(elevation = 14.dp, shape = shape)
+            } else {
+                m
+            }
+        }
+        .let { m ->
+            if (tokens.isHighContrast) {
+                m
+            } else {
+                m.drawWithCache {
+                    val strokePx = 1.dp.toPx()
+                    val inset = strokePx / 2f
+                    val r = (resolvedCorner.toPx() - inset).coerceAtLeast(0f)
+                    val rectSize = androidx.compose.ui.geometry.Size(
+                        (size.width - strokePx).coerceAtLeast(0f),
+                        (size.height - strokePx).coerceAtLeast(0f)
+                    )
+                    val brush = if (!tokens.isLight) {
+                        val topA = if (tier == DesktopGlassTier.FLOATING) 0.18f else 0.14f
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            colors = listOf(Color.White.copy(alpha = topA), Color.White.copy(alpha = 0.03f)),
+                            startY = 0f,
+                            endY = size.height
+                        )
+                    } else {
+                        val topA = if (tier == DesktopGlassTier.FLOATING) 0.88f else 0.80f
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            colors = listOf(Color.White.copy(alpha = topA), Color(0xFF0F172A).copy(alpha = 0.08f)),
+                            startY = 0f,
+                            endY = size.height
+                        )
+                    }
+                    val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = strokePx)
+                    onDrawWithContent {
+                        drawContent()
+                        drawRoundRect(
+                            brush = brush,
+                            topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
+                            size = rectSize,
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
+                            style = stroke
+                        )
+                    }
+                }
+            }
+        }
     Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(resolvedCorner),
+        modifier = cardMod,
+        shape = shape,
         colors = CardDefaults.cardColors(containerColor = resolvedBg),
         border = BorderStroke(1.dp, tokens.border),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),

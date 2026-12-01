@@ -211,6 +211,25 @@ object PhantomMotion {
     const val LinkSuccessRingMs = 480
     const val LinkStatusDotColorMs = 200
     const val LinkPowerSaverFadeMs = 80
+
+    // ── v6.0.0 UI/UX 大改版新增動效常數（#662，只增不刪） ──
+
+    val BentoCardPopSpring = spring<Float>(
+        dampingRatio = 0.78f,
+        stiffness = Spring.StiffnessMediumLow,
+    )
+    val StackedDeckExpandSpring = spring<IntSize>(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMediumLow,
+        visibilityThreshold = IntSize.VisibilityThreshold,
+    )
+    const val ShimmerCycleMs = 1200
+    const val RiskPulseHalfCycleMs = 900
+    const val RiskPulseMaxSec = 60
+    val SharedElementSpring = spring<androidx.compose.ui.geometry.Rect>(
+        dampingRatio = 0.85f,
+        stiffness = Spring.StiffnessMediumLow,
+    )
 }
 
 /** #520 手機端有效動效設定檔（BALANCED / POWER_SAVER / OFF 當系統 scale=0） */
@@ -562,5 +581,65 @@ fun PhantomAnimatedCount(
             maxLines = 1,
             softWrap = false,
         )
+    }
+}
+
+/**
+ * #662 高風險詐騙卡片琥珀紅脈衝外框（draw-phase，零每幀重組）：
+ * - BALANCED 模式：alpha 0.35f↔0.90f，900ms 半週期，最長 60s 自動停駐於 0.75f 節電。
+ * - POWER_SAVER / OFF（ANIMATOR_DURATION_SCALE = 0）：直接以靜態 0.75f 繪製，零背景協程。
+ */
+@Composable
+fun Modifier.riskPulseBorder(
+    active: Boolean,
+    cornerRadius: Dp,
+    startColor: Color,
+    endColor: Color,
+    strokeWidth: Dp = 1.5.dp,
+): Modifier {
+    if (!active) return this
+    val profile = rememberMotionProfile()
+    val pulseAlpha = remember { Animatable(0.75f) }
+    LaunchedEffect(active, profile) {
+        if (profile != PhoneMotionProfile.BALANCED) {
+            pulseAlpha.snapTo(0.75f)
+            return@LaunchedEffect
+        }
+        val deadlineMs = System.currentTimeMillis() + PhantomMotion.RiskPulseMaxSec * 1000L
+        pulseAlpha.snapTo(0.35f)
+        while (System.currentTimeMillis() < deadlineMs) {
+            pulseAlpha.animateTo(
+                0.90f,
+                tween(PhantomMotion.RiskPulseHalfCycleMs, easing = PhantomMotion.EmphasizedDecelerate),
+            )
+            if (System.currentTimeMillis() >= deadlineMs) break
+            pulseAlpha.animateTo(
+                0.35f,
+                tween(PhantomMotion.RiskPulseHalfCycleMs, easing = PhantomMotion.EmphasizedAccelerate),
+            )
+        }
+        pulseAlpha.animateTo(0.75f, tween(240))
+    }
+    return this.drawWithCache {
+        val sw = strokeWidth.toPx()
+        val inset = sw / 2f
+        val r = (cornerRadius.toPx() - inset).coerceAtLeast(0f)
+        val rectSize = Size(
+            (size.width - sw).coerceAtLeast(0f),
+            (size.height - sw).coerceAtLeast(0f),
+        )
+        val brush = Brush.linearGradient(colors = listOf(startColor, endColor))
+        val stroke = Stroke(width = sw)
+        onDrawWithContent {
+            drawContent()
+            drawRoundRect(
+                brush = brush,
+                topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
+                size = rectSize,
+                cornerRadius = CornerRadius(r, r),
+                alpha = pulseAlpha.value.coerceIn(0f, 1f),
+                style = stroke,
+            )
+        }
     }
 }
