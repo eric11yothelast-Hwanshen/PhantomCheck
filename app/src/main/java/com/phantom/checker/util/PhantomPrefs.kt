@@ -3306,6 +3306,26 @@ private const val KEY_EXPANDED_SUBCARDS = "settings_expanded_subcards"
         prefs(ctx).edit().putBoolean("scheduled_actions_network_enabled", enabled).apply()
         PhantomSettingsBus.notifyChanged()
     }
+
+    // ---- #661 (#630) 更新通道（正式版 STABLE 預設 / 測試版 BETA）----
+
+    enum class UpdateChannel(val key: String) {
+        STABLE("stable"),
+        BETA("beta");
+
+        companion object {
+            fun fromKey(raw: String?): UpdateChannel =
+                entries.firstOrNull { it.key.equals(raw?.trim(), ignoreCase = true) } ?: STABLE
+        }
+    }
+
+    fun getUpdateChannel(ctx: Context): UpdateChannel =
+        UpdateChannel.fromKey(prefs(ctx).getString("app_update_channel", UpdateChannel.STABLE.key))
+
+    fun setUpdateChannel(ctx: Context, channel: UpdateChannel) {
+        prefs(ctx).edit().putString("app_update_channel", channel.key).apply()
+        PhantomSettingsBus.notifyChanged()
+    }
 }
 
 

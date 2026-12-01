@@ -3390,4 +3390,11 @@
     <string name="undo_send_channel_name">Undo Send Buffer</string>
     <string name="undo_send_notif_title">Sending to %1$s in 5s (tap Undo to cancel)</string>
     <string name="undo_send_cancel_action">Undo</string>
+    <string name="update_channel_title">Update Channel</string>
+    <string name="update_channel_stable">Stable (Default)</string>
+    <string name="update_channel_beta">Beta (Pre-release)</string>
+    <string name="update_channel_beta_hint">Beta channel checks GitHub pre-releases in addition to stable releases.</string>
+    <string name="catalog_update_channel_title">Update channel</string>
+    <string name="catalog_update_channel_desc">Choose Stable (official releases) or Beta (pre-releases)</string>
+    <string name="catalog_update_channel_aliases">update channel beta stable prerelease release</string>
 </resources>

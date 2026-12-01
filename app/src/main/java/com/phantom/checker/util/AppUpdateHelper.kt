@@ -43,7 +43,8 @@ sealed interface UpdateCheckResult {
         val apkDownloadUrl: String?,
         val htmlUrl: String,
         val releaseNotes: String = "",
-        val sha256DownloadUrl: String? = null
+        val sha256DownloadUrl: String? = null,
+        val isPrerelease: Boolean = false
     ) : UpdateCheckResult
     data class Error(val message: String) : UpdateCheckResult
 }
@@ -53,6 +54,8 @@ object AppUpdateHelper {
     const val REPO_RELEASES_URL = "https://github.com/eric11yothelast-Hwanshen/PhantomCheck/releases"
     private const val LATEST_RELEASE_API =
         "https://api.github.com/repos/eric11yothelast-Hwanshen/PhantomCheck/releases/latest"
+    private const val RELEASES_LIST_API =
+        "https://api.github.com/repos/eric11yothelast-Hwanshen/PhantomCheck/releases?per_page=10"
     private const val REPO_PATH_PREFIX = "/eric11yothelast-Hwanshen/PhantomCheck/"
     private const val SHA256_PREFS_NAME = "phantom_apk_sha256_cache"
     private const val KEY_SHA256_URL_PREFIX = "sha256_url_"
@@ -194,8 +197,10 @@ object AppUpdateHelper {
 
     suspend fun checkLatestRelease(ctx: Context): UpdateCheckResult = withContext(Dispatchers.IO) {
         val localVersion = getRuntimeVersionName(ctx)
+        val channel = PhantomPrefs.getUpdateChannel(ctx)
+        val apiUrl = if (channel == PhantomPrefs.UpdateChannel.BETA) RELEASES_LIST_API else LATEST_RELEASE_API
         val request = Request.Builder()
-            .url(LATEST_RELEASE_API)
+            .url(apiUrl)
             .header("User-Agent", "PhantomCheck-Android")
             .header("Accept", "application/vnd.github+json")
             .get()
@@ -216,12 +221,19 @@ object AppUpdateHelper {
                 if (body.isBlank()) {
                     return@withContext UpdateCheckResult.Error(com.phantom.checker.PhantomApplication.str(R.string.update_s_38b21c))
                 }
-                val json = JSONObject(body)
+                val json: JSONObject = if (channel == PhantomPrefs.UpdateChannel.BETA) {
+                    val arr = org.json.JSONArray(body)
+                    selectBestReleaseJson(arr, includePrerelease = true)
+                        ?: return@withContext UpdateCheckResult.Error(com.phantom.checker.PhantomApplication.str(R.string.update_s_f552e8))
+                } else {
+                    JSONObject(body)
+                }
                 val tagName = json.optString("tag_name", "").trim()
                 val cleanRemote = normalizeVersion(tagName)
                 if (cleanRemote.isBlank()) {
                     return@withContext UpdateCheckResult.Error(com.phantom.checker.PhantomApplication.str(R.string.update_s_6aa1c4))
                 }
+                val isPrerelease = json.optBoolean("prerelease", false)
                 val publishedRaw = json.optString("published_at", "").trim()
                 val publishedDate = if (publishedRaw.length >= 10) publishedRaw.take(10) else com.phantom.checker.PhantomApplication.str(R.string.update_s_be1965)
                 val rawHtmlUrl = json.optString("html_url", REPO_RELEASES_URL).ifBlank { REPO_RELEASES_URL }
@@ -280,7 +292,8 @@ object AppUpdateHelper {
                     apkDownloadUrl = releaseApkUrl,
                     htmlUrl = htmlUrl,
                     releaseNotes = releaseNotes,
-                    sha256DownloadUrl = sha256Url
+                    sha256DownloadUrl = sha256Url,
+                    isPrerelease = isPrerelease
                 )
             }
         } catch (e: CancellationException) {
@@ -294,6 +307,27 @@ object AppUpdateHelper {
         } catch (e: Exception) {
             UpdateCheckResult.Error(com.phantom.checker.PhantomApplication.str(R.string.update_s_9e07c4, e.message ?: com.phantom.checker.PhantomApplication.str(R.string.common_unknown_error)))
         }
+    }
+
+    /** #661 從 releases?per_page=10 陣列中依通道挑選 semver 最高的非草稿發佈。 */
+    internal fun selectBestReleaseJson(
+        arr: org.json.JSONArray,
+        includePrerelease: Boolean
+    ): JSONObject? {
+        var bestObj: JSONObject? = null
+        var bestVer = ""
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            if (obj.optBoolean("draft", false)) continue
+            if (!includePrerelease && obj.optBoolean("prerelease", false)) continue
+            val ver = normalizeVersion(obj.optString("tag_name", ""))
+            if (ver.isBlank()) continue
+            if (bestObj == null || compareSemVer(ver, bestVer) > 0) {
+                bestObj = obj
+                bestVer = ver
+            }
+        }
+        return bestObj
     }
 
     fun normalizeVersion(raw: String): String =

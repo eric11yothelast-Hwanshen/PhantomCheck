@@ -68,6 +68,12 @@ enum class DesktopMessagesViewMode(val key: String) {
     GROUP_BY_APP("groupByApp")
 }
 
+/** #661 (#630) 桌面端更新通道（正式版 STABLE 預設 / 測試版 BETA） */
+enum class DesktopUpdateChannel(val key: String) {
+    STABLE("stable"),
+    BETA("beta")
+}
+
 /**
  * #468 / #479 / #488 / #497 桌機端設定資料模型（10 系統設定＋16 既有自訂設定＋#488 轉場與深淺＋#497 通知中心四合一＋視窗位置記憶）。
  */
@@ -84,6 +90,7 @@ data class DesktopSettings(
     val pingIntervalSec: Int = 15, // 10 | 15 | 30
     val previewLength: Int = 200, // 90 | 200 | 500
     val serverPort: Int = com.phantom.checker.shared.LinkProtocol.DEFAULT_PORT,
+    val updateChannel: DesktopUpdateChannel = DesktopUpdateChannel.STABLE,
     // 16 Custom settings (original 8 + #479 new 8 — keys preserved for 0.4.0 upgrade compatibility)
     val accentPreset: AccentPreset = AccentPreset.BLUE,
     val customAccentHex: String = "", // #RRGGBB (optional override)
@@ -249,6 +256,9 @@ object DesktopSettingsStore {
             chatFontSize = ChatFontSize.entries.firstOrNull { it.key == p.getProperty("chatFontSize", "standard") } ?: ChatFontSize.STANDARD,
             notificationSoundEnabled = p.getProperty("notificationSoundEnabled", "true").toBoolean(),
             autoConnectOnStartup = p.getProperty("autoConnectOnStartup", "true").toBoolean(),
+            updateChannel = DesktopUpdateChannel.entries.firstOrNull {
+                it.key == p.getProperty("updateChannel", DesktopUpdateChannel.STABLE.key)
+            } ?: DesktopUpdateChannel.STABLE,
             defaultStartupTab = p.getProperty("defaultStartupTab", "MESSAGES").takeIf { it in validStartupTabs } ?: "MESSAGES",
             pageTransitionStyle = PageTransitionStyle.entries.firstOrNull { it.key == p.getProperty("pageTransitionStyle", "slide_fade") } ?: PageTransitionStyle.SLIDE_FADE,
             surfaceOpacity = p.getProperty("surfaceOpacity", "0.74").toFloatOrNull()?.coerceIn(0.55f, 0.96f) ?: 0.74f,
@@ -439,6 +449,7 @@ object DesktopSettingsStore {
             p.setProperty("chatFontSize", s.chatFontSize.key)
             p.setProperty("notificationSoundEnabled", s.notificationSoundEnabled.toString())
             p.setProperty("autoConnectOnStartup", s.autoConnectOnStartup.toString())
+            p.setProperty("updateChannel", s.updateChannel.key)
             p.setProperty("defaultStartupTab", s.defaultStartupTab)
             p.setProperty("pageTransitionStyle", s.pageTransitionStyle.key)
             p.setProperty("surfaceOpacity", "%.2f".format(java.util.Locale.US, s.surfaceOpacity.coerceIn(0.55f, 0.96f)))

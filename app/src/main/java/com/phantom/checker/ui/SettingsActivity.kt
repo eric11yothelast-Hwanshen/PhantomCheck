@@ -6257,12 +6257,45 @@ private fun AboutSettingsCard(
             }
         )
         var updateSnoozeMin by remember { mutableStateOf(PhantomPrefs.getUpdateSnoozeMinutes(appCtx)) }
+        var updateChannel by remember { mutableStateOf(PhantomPrefs.getUpdateChannel(appCtx)) }
         var chatTimestampOn by remember { mutableStateOf(PhantomPrefs.isChatTimestampEnabled(appCtx)) }
         LaunchedEffect(updateBusVer) {
             if (updateBusVer > 0L) {
                 updateSnoozeMin = PhantomPrefs.getUpdateSnoozeMinutes(appCtx)
+                updateChannel = PhantomPrefs.getUpdateChannel(appCtx)
                 chatTimestampOn = PhantomPrefs.isChatTimestampEnabled(appCtx)
             }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = stringResource(R.string.update_channel_title),
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf(
+                PhantomPrefs.UpdateChannel.STABLE to stringResource(R.string.update_channel_stable),
+                PhantomPrefs.UpdateChannel.BETA to stringResource(R.string.update_channel_beta)
+            ).forEach { (ch, label) ->
+                FilterChip(
+                    selected = updateChannel == ch,
+                    onClick = {
+                        updateChannel = ch
+                        PhantomPrefs.setUpdateChannel(appCtx, ch)
+                    },
+                    label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                )
+            }
+        }
+        if (updateChannel == PhantomPrefs.UpdateChannel.BETA) {
+            Text(
+                text = stringResource(R.string.update_channel_beta_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
         Spacer(Modifier.height(6.dp))
         Text(

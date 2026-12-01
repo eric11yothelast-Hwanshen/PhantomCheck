@@ -2042,12 +2042,28 @@ fun DesktopSettingsCenter(
                     GlassCard(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .settingsAnchor(listOf("check_updates"), highlightId, accentColor) { id, y -> anchorOffsets[id] = y }
+                            .settingsAnchor(listOf("check_updates", "update_channel"), highlightId, accentColor) { id, y -> anchorOffsets[id] = y }
                     ) {
                         Column(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(DesktopStrings.aboutTitle, style = MaterialTheme.typography.titleMedium, color = tokens.textPrimary)
                             Text(DesktopStrings.versionLabel, style = MaterialTheme.typography.bodyMedium, color = accentColor)
                             Text(DesktopStrings.aboutProtocolCompat, style = MaterialTheme.typography.bodySmall, color = tokens.textSecondary)
+                            Text(DesktopStrings.updateChannelTitle, style = MaterialTheme.typography.labelMedium, color = tokens.textPrimary)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                listOf(
+                                    DesktopUpdateChannel.STABLE to DesktopStrings.updateChannelStable,
+                                    DesktopUpdateChannel.BETA to DesktopStrings.updateChannelBeta
+                                ).forEach { (ch, label) ->
+                                    FilterChip(
+                                        selected = settings.updateChannel == ch,
+                                        onClick = { DesktopSettingsStore.update { it.copy(updateChannel = ch) } },
+                                        label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                                    )
+                                }
+                            }
+                            if (settings.updateChannel == DesktopUpdateChannel.BETA) {
+                                Text(DesktopStrings.updateChannelBetaHint, style = MaterialTheme.typography.labelSmall, color = tokens.textMuted)
+                            }
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 SpringButton(
                                     enabled = !checkingUpdate,

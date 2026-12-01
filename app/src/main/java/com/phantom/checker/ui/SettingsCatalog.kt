@@ -179,6 +179,7 @@ object SettingsCatalog {
         SettingSearchItem("proactive_watch_topics", "intel", R.string.catalog_proactive_watch_topics_title, R.string.catalog_proactive_watch_topics_desc, R.string.catalog_proactive_watch_topics_aliases),
         SettingSearchItem("linked_apps_center", "hub", R.string.catalog_linked_apps_center_title, R.string.catalog_linked_apps_center_desc, R.string.catalog_linked_apps_center_aliases, page = "LinkedAppsActivity"),
         SettingSearchItem("update_auto_check", "about", R.string.catalog_update_auto_check_title, R.string.catalog_update_auto_check_desc, R.string.catalog_update_auto_check_aliases),
+        SettingSearchItem("update_channel", "about", R.string.catalog_update_channel_title, R.string.catalog_update_channel_desc, R.string.catalog_update_channel_aliases),
         SettingSearchItem("update_snooze_minutes", "about", R.string.catalog_update_snooze_minutes_title, R.string.catalog_update_snooze_minutes_desc, R.string.catalog_update_snooze_minutes_aliases),
         SettingSearchItem("about_section", "about", R.string.catalog_about_section_title, R.string.catalog_about_section_desc, R.string.catalog_about_section_aliases)
     )

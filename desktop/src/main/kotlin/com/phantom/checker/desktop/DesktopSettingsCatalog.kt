@@ -51,6 +51,7 @@ object DesktopSettingsCatalog {
         DesktopSettingEntry("desktop_widget_card", "SYSTEM", "今日快覽小卡（待辦／未讀／電量，預設關）", "Today Widget Card (To-dos / Unread / Battery)", "widget card 小卡 快覽 待辦 未讀 電量"),
         // ABOUT (2)
         DesktopSettingEntry("check_updates", "ABOUT", "檢查桌面端更新與近期版本說明", "Check Updates & Release Notes", "update release version 更新 版本"),
+        DesktopSettingEntry("update_channel", "ABOUT", "更新通道（正式版／測試版）", "Update Channel (Stable / Beta)", "update channel beta stable prerelease 更新 通道 正式版 測試版"),
         DesktopSettingEntry("about_links", "ABOUT", "關於 PhantomCheck 與隱私權／授權條款", "About PhantomCheck, Privacy & License", "about version license privacy repo 關於 版本 隱私 授權")
     )
 

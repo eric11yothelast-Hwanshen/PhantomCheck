@@ -3390,4 +3390,11 @@
     <string name="undo_send_channel_name">防誤觸撤回緩衝</string>
     <string name="undo_send_notif_title">正在排隊發送給 %1$s（5 秒內點擊撤回）</string>
     <string name="undo_send_cancel_action">撤回</string>
+    <string name="update_channel_title">更新通道</string>
+    <string name="update_channel_stable">正式版（預設）</string>
+    <string name="update_channel_beta">測試版（預發佈）</string>
+    <string name="update_channel_beta_hint">測試版通道會同時檢查 GitHub 預發佈（pre-release）與正式版。</string>
+    <string name="catalog_update_channel_title">更新通道</string>
+    <string name="catalog_update_channel_desc">選擇正式版（穩定發佈）或測試版（搶先預發佈）</string>
+    <string name="catalog_update_channel_aliases">更新 通道 正式版 測試版 beta stable prerelease</string>
 </resources>

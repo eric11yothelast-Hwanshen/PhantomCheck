@@ -598,6 +598,12 @@ object DesktopStrings {
         mode.startsWith("EXPLICIT:") -> t("指定螢幕", "Specific screen")
         else -> t("主螢幕", "Primary")
     }
+
+    // #661 (#630) 雙更新通道
+    val updateChannelTitle get() = t("更新通道", "Update Channel")
+    val updateChannelStable get() = t("正式版（預設）", "Stable (Default)")
+    val updateChannelBeta get() = t("測試版（預發佈）", "Beta (Pre-release)")
+    val updateChannelBetaHint get() = t("測試版通道會同時檢查 GitHub 預發佈（pre-release）與正式版。", "Beta channel checks GitHub pre-releases in addition to stable releases.")
     val quickPromptUnread get() = t("幫我整理所有未讀訊息重點", "Summarize all unread notifications")
 
     // #504 Cross-End Parity (Light Mode & Batch Multi-Select)

@@ -30,7 +30,8 @@ data class DesktopReleaseEntry(
     val desktopAssetVersion: String?,
     val installerUrl: String?,
     val installerFileName: String?,
-    val installerSha256Url: String? = null
+    val installerSha256Url: String? = null,
+    val isPrerelease: Boolean = false
 )
 
 sealed interface DesktopUpdateOutcome {
@@ -43,7 +44,8 @@ sealed interface DesktopUpdateOutcome {
         val releaseNotes: String,
         val installerUrl: String?,
         val installerFileName: String?,
-        val installerSha256Url: String? = null
+        val installerSha256Url: String? = null,
+        val isPrerelease: Boolean = false
     ) : DesktopUpdateOutcome
 
     data class UpToDate(
@@ -87,15 +89,17 @@ object DesktopUpdater {
             fetchReleasesInternal(isAutoStartup = isAutoStartup).fold(
                 onSuccess = { releases ->
                     val currentVer = DesktopSettingsStore.CURRENT_DESKTOP_VERSION
-                    val candidate = releases.firstOrNull { !it.desktopAssetVersion.isNullOrBlank() }
+                    val channel = DesktopSettingsStore.state.value.updateChannel
+                    val includePrerelease = channel == DesktopUpdateChannel.BETA
+                    val candidate = selectBestCandidate(releases, includePrerelease)
                     if (candidate == null || candidate.desktopAssetVersion.isNullOrBlank()) {
-                        val latestTag = releases.firstOrNull()?.tagName.orEmpty()
-                        DesktopDiagnostics.info("Updater", "No desktop installer asset found in recent releases (latestTag=$latestTag)")
+                        val latestTag = releases.firstOrNull { includePrerelease || !it.isPrerelease }?.tagName.orEmpty()
+                        DesktopDiagnostics.info("Updater", "No desktop installer asset found in recent releases (channel=${channel.key}, latestTag=$latestTag)")
                         return@fold DesktopUpdateOutcome.UpToDate(currentVer, latestTag)
                     }
                     val remoteVer = candidate.desktopAssetVersion
                     if (compareSemVer(remoteVer, currentVer) > 0) {
-                        DesktopDiagnostics.info("Updater", "Update available: desktop $currentVer -> $remoteVer (${candidate.tagName})")
+                        DesktopDiagnostics.info("Updater", "Update available: desktop $currentVer -> $remoteVer (${candidate.tagName}, prerelease=${candidate.isPrerelease})")
                         DesktopUpdateOutcome.UpdateAvailable(
                             currentVersion = currentVer,
                             latestVersion = remoteVer,
@@ -105,10 +109,11 @@ object DesktopUpdater {
                             releaseNotes = candidate.body,
                             installerUrl = candidate.installerUrl,
                             installerFileName = candidate.installerFileName,
-                            installerSha256Url = candidate.installerSha256Url
+                            installerSha256Url = candidate.installerSha256Url,
+                            isPrerelease = candidate.isPrerelease
                         )
                     } else {
-                        DesktopDiagnostics.info("Updater", "Desktop is up to date ($currentVer >= $remoteVer)")
+                        DesktopDiagnostics.info("Updater", "Desktop is up to date ($currentVer >= $remoteVer, channel=${channel.key})")
                         DesktopUpdateOutcome.UpToDate(currentVer, candidate.tagName)
                     }
                 },
@@ -124,6 +129,16 @@ object DesktopUpdater {
                 }
             )
         }
+    }
+
+    /** #661 依通道挑選 semver 最高且含桌面端安裝檔資產的 release（正式通道排除 prerelease）。 */
+    internal fun selectBestCandidate(
+        releases: List<DesktopReleaseEntry>,
+        includePrerelease: Boolean
+    ): DesktopReleaseEntry? {
+        return releases
+            .filter { (includePrerelease || !it.isPrerelease) && !it.desktopAssetVersion.isNullOrBlank() }
+            .maxWithOrNull { a, b -> compareSemVer(a.desktopAssetVersion.orEmpty(), b.desktopAssetVersion.orEmpty()) }
     }
 
     suspend fun fetchRecentReleases(): Result<List<DesktopReleaseEntry>> = withContext(Dispatchers.IO) {
@@ -154,6 +169,7 @@ object DesktopUpdater {
                 val obj = elem.takeIf { it.isJsonObject }?.asJsonObject ?: continue
                 val draft = obj.get("draft")?.takeIf { it.isJsonPrimitive }?.asBoolean ?: false
                 if (draft) continue
+                val prerelease = obj.get("prerelease")?.takeIf { it.isJsonPrimitive }?.asBoolean ?: false
                 val tag = obj.get("tag_name")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty().trim()
                 val htmlUrl = obj.get("html_url")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty().trim()
                 val publishedRaw = obj.get("published_at")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty().trim()
@@ -194,7 +210,8 @@ object DesktopUpdater {
                         desktopAssetVersion = bestVer,
                         installerUrl = bestUrl,
                         installerFileName = bestName,
-                        installerSha256Url = shaUrl
+                        installerSha256Url = shaUrl,
+                        isPrerelease = prerelease
                     )
                 )
             }

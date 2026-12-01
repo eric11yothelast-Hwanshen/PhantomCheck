@@ -4,6 +4,17 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag name (e.g. v6.0.1)'
+        required: true
+        type: string
+      prerelease:
+        description: 'Publish as GitHub pre-release (Beta channel)'
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: write
@@ -11,8 +22,39 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    outputs:
+      tag_name: ${{ steps.release_meta.outputs.tag_name }}
+      prerelease: ${{ steps.release_meta.outputs.prerelease }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Resolve release metadata (#661)
+        id: release_meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+          DEFAULT_PRERELEASE: ${{ vars.RELEASE_DEFAULT_PRERELEASE }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG_NAME="$INPUT_TAG"
+            if [ "$INPUT_PRERELEASE" = "true" ]; then
+              IS_PRE="true"
+            else
+              IS_PRE="false"
+            fi
+          else
+            TAG_NAME="$REF_NAME"
+            if [[ "$TAG_NAME" == *-* ]] || [ "$DEFAULT_PRERELEASE" = "true" ]; then
+              IS_PRE="true"
+            else
+              IS_PRE="false"
+            fi
+          fi
+          echo "tag_name=$TAG_NAME" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$IS_PRE" >> "$GITHUB_OUTPUT"
+          echo "Resolved release tag=$TAG_NAME prerelease=$IS_PRE"
 
       - name: Set up JDK 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -61,7 +103,7 @@ jobs:
 
       - name: Extract CHANGELOG section
         env:
-          TAG_NAME: ${{ github.ref_name }}
+          TAG_NAME: ${{ steps.release_meta.outputs.tag_name }}
         run: |
           VER="${TAG_NAME#v}"
           if [ -f CHANGELOG.md ]; then
@@ -86,6 +128,8 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
+          tag_name: ${{ steps.release_meta.outputs.tag_name }}
+          prerelease: ${{ steps.release_meta.outputs.prerelease == 'true' }}
           files: |
             app/build/outputs/apk/release/app-release.apk
             app/build/outputs/apk/release/app-release.apk.sha256
@@ -151,6 +195,8 @@ jobs:
       - name: Attach Desktop Installer (setup.exe) to GitHub Release
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
+          tag_name: ${{ needs.release.outputs.tag_name }}
+          prerelease: ${{ needs.release.outputs.prerelease == 'true' }}
           files: |
             desktop/build/compose/binaries/main/inno/*-setup.exe
             desktop/build/compose/binaries/main/inno/*-setup.exe.sha256
