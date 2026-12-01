@@ -1301,6 +1301,15 @@ fun MessageCard(
         PhantomPrefs.formatMessageTime(ctx, message.timestamp, includeDate = true)
     }
 
+    val semantic = MaterialTheme.colorScheme.phantomSemantic
+    val renderedContent = remember(message.id, message.content, highlightQuery, semantic) {
+        if (highlightQuery.isNotBlank()) {
+            highlightMatches(message.content, highlightQuery)
+        } else {
+            com.phantom.checker.ui.home.highlightMessageEntities(message.content, semantic)
+        }
+    }
+
     val cardInner: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1311,13 +1320,24 @@ fun MessageCard(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f)
             ) {
+                if (!message.isRead) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(semantic.pendingReply)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
                 Text(
                     text = "[${message.appLabel}] ",
-                    style = MaterialTheme.typography.labelSmall
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
                     text = highlightMatches(message.sender, highlightQuery),
                     style = MaterialTheme.typography.titleSmall,
+                    fontWeight = if (!message.isRead) FontWeight.SemiBold else FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1351,14 +1371,14 @@ fun MessageCard(
                 if (message.riskLabel == "scam") {
                     Text(
                         text = stringResource(R.string.common_s_0fa4d6, message.riskScore),
-                        color = MaterialTheme.colorScheme.error,
+                        color = semantic.riskAlert,
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.labelSmall
                     )
                 } else if (message.riskLabel == "suspicious") {
                     Text(
                         text = stringResource(R.string.common_s_a40ac4, message.riskScore),
-                        color = Color(0xFFE6A100),
+                        color = MaterialTheme.colorScheme.warning,
                         style = MaterialTheme.typography.labelSmall
                     )
                 }
@@ -1382,14 +1402,14 @@ fun MessageCard(
         }
         Spacer(Modifier.height(if (isCompact) 2.dp else 4.dp))
         Text(
-            text = highlightMatches(message.content, highlightQuery),
-            style = MaterialTheme.typography.bodySmall,
+            text = renderedContent,
+            style = MaterialTheme.typography.bodyMedium,
             color = if (highlightAsScam) {
                 MaterialTheme.colorScheme.onErrorContainer
             } else {
                 MaterialTheme.colorScheme.onSurface
             },
-            maxLines = if (isCompact) 2 else 4,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
         if (matchedKeywords.isNotEmpty()) {

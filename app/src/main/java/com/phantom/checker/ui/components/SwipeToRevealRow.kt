@@ -92,10 +92,17 @@ fun SwipeToRevealRow(
         }
     }
 
-    // 雙向同步：向左滑開回報 onReveal，向右滑回 Settled 時回報 onCollapse，避免外部 revealed 卡在 true
+    val hapticPattern = com.phantom.checker.ui.rememberPhantomHapticPattern()
+
+    // 雙向同步：向左滑開回報 onReveal 並觸發卡榫觸覺，向右滑回 Settled 時回報 onCollapse，避免外部 revealed 卡在 true
     LaunchedEffect(state.currentValue) {
         when (state.currentValue) {
-            RevealValue.Revealed -> if (!currentRevealed) currentOnReveal()
+            RevealValue.Revealed -> {
+                if (!currentRevealed) {
+                    hapticPattern(com.phantom.checker.ui.PhantomHapticPattern.SWIPE_THRESHOLD)
+                    currentOnReveal()
+                }
+            }
             RevealValue.Settled -> if (currentRevealed) currentOnCollapse()
         }
     }

@@ -3418,4 +3418,20 @@
     <string name="action_center_row_settings">設定中心</string>
     <string name="notes_subtab_notes">筆記待辦</string>
     <string name="notes_subtab_memory">記憶庫</string>
+    <!-- #662 Batch 4: Home Bento, Stacked Deck & Swipe Actions -->
+    <string name="bento_unread_title">今日未讀</string>
+    <string name="bento_unread_sub">點擊篩選未讀</string>
+    <string name="bento_pickup_title">待取貨／帳單</string>
+    <string name="bento_pickup_sub">待辦與提醒</string>
+    <string name="bento_risk_title">攔截風險</string>
+    <string name="bento_risk_safe">防護安全</string>
+    <string name="bento_risk_alert">點擊檢視</string>
+    <string name="bento_link_title">桌面連線</string>
+    <string name="bento_link_online">已連線</string>
+    <string name="bento_link_offline">未連線</string>
+    <string name="bento_mini_summary">今日 %1$d · 未讀 %2$d · 風險 %3$d</string>
+    <string name="stacked_deck_unread_count">%1$d 則未讀</string>
+    <string name="stacked_deck_view_all">查看完整對話</string>
+    <string name="swipe_action_mark_read">標記已讀</string>
+    <string name="swipe_action_quote_ai">引用至 AI</string>
 </resources>

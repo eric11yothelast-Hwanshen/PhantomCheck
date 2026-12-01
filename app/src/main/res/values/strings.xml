@@ -3418,4 +3418,20 @@
     <string name="action_center_row_settings">Settings Center</string>
     <string name="notes_subtab_notes">Notes &amp; Todos</string>
     <string name="notes_subtab_memory">Memory</string>
+    <!-- #662 Batch 4: Home Bento, Stacked Deck & Swipe Actions -->
+    <string name="bento_unread_title">Unread</string>
+    <string name="bento_unread_sub">Tap to filter</string>
+    <string name="bento_pickup_title">Pickups &amp; Bills</string>
+    <string name="bento_pickup_sub">Reminders</string>
+    <string name="bento_risk_title">Risks Blocked</string>
+    <string name="bento_risk_safe">All clear</string>
+    <string name="bento_risk_alert">Needs review</string>
+    <string name="bento_link_title">Desktop Heartbeat</string>
+    <string name="bento_link_online">Online</string>
+    <string name="bento_link_offline">Offline</string>
+    <string name="bento_mini_summary">Today %1$d · Unread %2$d · Risks %3$d</string>
+    <string name="stacked_deck_unread_count">%1$d unread</string>
+    <string name="stacked_deck_view_all">View full conversation</string>
+    <string name="swipe_action_mark_read">Mark read</string>
+    <string name="swipe_action_quote_ai">Ask AI</string>
 </resources>
