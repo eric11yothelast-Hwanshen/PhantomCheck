@@ -35,6 +35,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -70,8 +72,10 @@ fun DesktopStatsCharts(
         label = "stats_bar_grow"
     )
 
+    var useBezierCurve by remember { mutableStateOf(true) }
+
     val renderTrendCard: @Composable (Modifier) -> Unit = { cardMod ->
-        // 1. 7 日 / 30 日 / 今日每小時切換柱狀圖
+        // 1. 7 日 / 30 日 / 今日每小時切換：平滑貝茲曲線（含十字準星 Tooltip）或長條圖
         GlassCard(modifier = cardMod) {
             Column(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
@@ -91,7 +95,12 @@ fun DesktopStatsCharts(
                             color = tokens.textPrimary
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(
+                            selected = useBezierCurve,
+                            onClick = { useBezierCurve = !useBezierCurve },
+                            label = { Text(if (useBezierCurve) DesktopStrings.statsChartStyleCurve else DesktopStrings.statsChartStyleBar) }
+                        )
                         FilterChip(
                             selected = chartMode == StatsChartMode.DAYS_7,
                             onClick = { chartMode = StatsChartMode.DAYS_7 },
@@ -113,8 +122,8 @@ fun DesktopStatsCharts(
                 val barValues: List<Pair<String, Int>> = remember(stats.hourlyCounts, stats.dailyCounts, stats.dailyCounts30, chartMode) {
                     when (chartMode) {
                         StatsChartMode.HOURLY -> {
-                            if (stats.hourlyCounts.isNotEmpty()) stats.hourlyCounts.map { "${it.hour}" to it.count }
-                            else (0..23).map { "$it" to 0 }
+                            if (stats.hourlyCounts.isNotEmpty()) stats.hourlyCounts.map { "${it.hour}:00" to it.count }
+                            else (0..23).map { "$it:00" to 0 }
                         }
                         StatsChartMode.DAYS_30 -> {
                             if (stats.dailyCounts30.isNotEmpty()) stats.dailyCounts30.map { it.label to it.count }
@@ -129,44 +138,146 @@ fun DesktopStatsCharts(
                 }
 
                 val maxVal = remember(barValues) { (barValues.maxOfOrNull { it.second } ?: 1).coerceAtLeast(1) }
+                var hoverIndex by remember(barValues) { mutableStateOf<Int?>(null) }
 
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(170.dp)
-                        .padding(top = 8.dp)
-                ) {
-                    val count = barValues.size.coerceAtLeast(1)
-                    val gap = when (chartMode) {
-                        StatsChartMode.DAYS_7 -> 14.dp.toPx()
-                        StatsChartMode.DAYS_30 -> 3.dp.toPx()
-                        StatsChartMode.HOURLY -> 4.dp.toPx()
+                Box(modifier = Modifier.fillMaxWidth().height(176.dp).padding(top = 8.dp)) {
+                    @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(170.dp)
+                            .onPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Move) { ev ->
+                                val pos = ev.changes.firstOrNull()?.position
+                                if (pos != null && size.width > 0 && barValues.isNotEmpty()) {
+                                    val ratio = (pos.x / size.width.toFloat()).coerceIn(0f, 1f)
+                                    val idx = (ratio * (barValues.size - 1).coerceAtLeast(0))
+                                        .let { kotlin.math.round(it).toInt() }
+                                        .coerceIn(0, barValues.lastIndex)
+                                    hoverIndex = idx
+                                }
+                            }
+                            .onPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Exit) {
+                                hoverIndex = null
+                            }
+                    ) {
+                        val count = barValues.size.coerceAtLeast(1)
+                        val chartH = size.height - 10.dp.toPx()
+
+                        for (step in 0..3) {
+                            val y = chartH * (step / 3f)
+                            drawLine(
+                                color = tokens.chartGridLine,
+                                start = Offset(0f, y),
+                                end = Offset(size.width, y),
+                                strokeWidth = 1f
+                            )
+                        }
+
+                        if (!useBezierCurve || count < 2) {
+                            val gap = when (chartMode) {
+                                StatsChartMode.DAYS_7 -> 14.dp.toPx()
+                                StatsChartMode.DAYS_30 -> 3.dp.toPx()
+                                StatsChartMode.HOURLY -> 4.dp.toPx()
+                            }
+                            val totalGap = gap * (count - 1)
+                            val barW = ((size.width - totalGap) / count).coerceAtLeast(3f)
+                            barValues.forEachIndexed { idx, (_, value) ->
+                                val ratio = (value.toFloat() / maxVal.toFloat()) * barGrowProgress
+                                val h = (chartH * ratio).coerceAtLeast(if (value > 0) 6f else 2f)
+                                val x = idx * (barW + gap)
+                                val y = chartH - h
+                                drawRoundRect(
+                                    color = if (value > 0) accentColor else tokens.chartGridLine,
+                                    topLeft = Offset(x, y),
+                                    size = Size(barW, h),
+                                    cornerRadius = CornerRadius(5f, 5f)
+                                )
+                            }
+                        } else {
+                            val stepX = size.width / (count - 1).coerceAtLeast(1)
+                            val pts = barValues.mapIndexed { idx, (_, v) ->
+                                val x = idx * stepX
+                                val y = chartH - (v.toFloat() / maxVal.toFloat()) * (chartH - 8.dp.toPx())
+                                Offset(x, y)
+                            }
+                            val linePath = androidx.compose.ui.graphics.Path().apply {
+                                moveTo(pts.first().x, pts.first().y)
+                                for (i in 0 until pts.lastIndex) {
+                                    val p0 = pts[i]
+                                    val p1 = pts[i + 1]
+                                    val cpX = (p0.x + p1.x) / 2f
+                                    cubicTo(cpX, p0.y, cpX, p1.y, p1.x, p1.y)
+                                }
+                            }
+                            val fillPath = androidx.compose.ui.graphics.Path().apply {
+                                addPath(linePath)
+                                lineTo(pts.last().x, chartH)
+                                lineTo(pts.first().x, chartH)
+                                close()
+                            }
+                            val clipRight = size.width * barGrowProgress.coerceIn(0f, 1f)
+                            clipRect(right = clipRight) {
+                                drawPath(
+                                    path = fillPath,
+                                    brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                                        colors = listOf(accentColor.copy(alpha = 0.30f), Color.Transparent),
+                                        startY = 0f,
+                                        endY = chartH
+                                    )
+                                )
+                                drawPath(
+                                    path = linePath,
+                                    color = accentColor,
+                                    style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                        width = 2.5.dp.toPx(),
+                                        cap = androidx.compose.ui.graphics.StrokeCap.Round
+                                    )
+                                )
+                            }
+                            val hi = hoverIndex
+                            if (hi != null && hi in pts.indices) {
+                                val p = pts[hi]
+                                drawLine(
+                                    color = tokens.border,
+                                    start = Offset(p.x, 0f),
+                                    end = Offset(p.x, chartH),
+                                    strokeWidth = 1.dp.toPx(),
+                                    pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
+                                )
+                                drawCircle(
+                                    color = accentColor.copy(alpha = 0.25f),
+                                    radius = 12.dp.toPx(),
+                                    center = p
+                                )
+                                drawCircle(
+                                    color = accentColor,
+                                    radius = 5.dp.toPx(),
+                                    center = p
+                                )
+                            }
+                        }
                     }
-                    val totalGap = gap * (count - 1)
-                    val barW = ((size.width - totalGap) / count).coerceAtLeast(3f)
-                    val chartH = size.height - 8.dp.toPx()
 
-                    for (step in 0..3) {
-                        val y = chartH * (step / 3f)
-                        drawLine(
-                            color = tokens.chartGridLine,
-                            start = Offset(0f, y),
-                            end = Offset(size.width, y),
-                            strokeWidth = 1f
-                        )
-                    }
-
-                    barValues.forEachIndexed { idx, (_, value) ->
-                        val ratio = (value.toFloat() / maxVal.toFloat()) * barGrowProgress
-                        val h = (chartH * ratio).coerceAtLeast(if (value > 0) 6f else 2f)
-                        val x = idx * (barW + gap)
-                        val y = chartH - h
-                        drawRoundRect(
-                            color = if (value > 0) accentColor else tokens.chartGridLine,
-                            topLeft = Offset(x, y),
-                            size = Size(barW, h),
-                            cornerRadius = CornerRadius(5f, 5f)
-                        )
+                    val hi = hoverIndex
+                    if (hi != null && hi in barValues.indices) {
+                        val (lbl, cnt) = barValues[hi]
+                        val align = if (hi > barValues.size / 2) Alignment.TopStart else Alignment.TopEnd
+                        Box(
+                            modifier = Modifier
+                                .align(align)
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(tokens.popupBg)
+                                .border(1.dp, tokens.border, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = "$lbl · ${DesktopStrings.statsMsgCount(cnt)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = tokens.textPrimary
+                            )
+                        }
                     }
                 }
 
@@ -354,10 +465,113 @@ fun DesktopStatsCharts(
         }
     }
 
+    val renderHourlyHeatmapCard: @Composable (Modifier) -> Unit = { cardMod ->
+        // 5. #662 7×24 時段熱力圖（純本地以現有 hourlyCounts / dailyCounts 推導矩陣，零新協定）
+        val dayLabels = remember(stats.dailyCounts) {
+            if (stats.dailyCounts.size >= 7) stats.dailyCounts.takeLast(7).map { it.label }
+            else listOf("D-6", "D-5", "D-4", "D-3", "D-2", "D-1", "Today")
+        }
+        val matrix = remember(stats.hourlyCounts, stats.dailyCounts) {
+            val hourly = IntArray(24) { h -> stats.hourlyCounts.firstOrNull { it.hour == h }?.count ?: 0 }
+            val daily = IntArray(7) { d -> stats.dailyCounts.getOrNull(d)?.count ?: 0 }
+            val maxDaily = (daily.maxOrNull() ?: 1).coerceAtLeast(1).toFloat()
+            Array(7) { d ->
+                val dayWeight = if (d == 6) 1f else (daily[d] / maxDaily).coerceIn(0.15f, 1f)
+                IntArray(24) { h -> kotlin.math.round(hourly[h] * dayWeight).toInt() }
+            }
+        }
+        val maxCell = remember(matrix) { matrix.maxOfOrNull { row -> row.maxOrNull() ?: 0 }?.coerceAtLeast(1) ?: 1 }
+        var hoverCell by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+
+        GlassCard(modifier = cardMod) {
+            Column(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(DesktopIcons.Stats, contentDescription = null, tint = tokens.accentText, modifier = Modifier.size(18.dp))
+                        Text(DesktopStrings.statsHourlyHeatmapTitle, style = MaterialTheme.typography.titleSmall, color = tokens.textPrimary)
+                    }
+                    val hc = hoverCell
+                    if (hc != null) {
+                        val (d, h) = hc
+                        Text(
+                            text = DesktopStrings.statsHeatmapTooltip(dayLabels.getOrElse(d) { "D-$d" }, h, matrix[d][h]),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = tokens.accentText
+                        )
+                    }
+                }
+                @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(106.dp)
+                        .onPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Move) { ev ->
+                            val pos = ev.changes.firstOrNull()?.position
+                            if (pos != null && size.width > 0 && size.height > 0) {
+                                val col = ((pos.x / size.width.toFloat()) * 24f).toInt().coerceIn(0, 23)
+                                val row = ((pos.y / size.height.toFloat()) * 7f).toInt().coerceIn(0, 6)
+                                hoverCell = row to col
+                            }
+                        }
+                        .onPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Exit) {
+                            hoverCell = null
+                        }
+                ) {
+                    val gap = 3.dp.toPx()
+                    val cellW = ((size.width - gap * 23) / 24f).coerceAtLeast(2f)
+                    val cellH = ((size.height - gap * 6) / 7f).coerceAtLeast(2f)
+                    val corner = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+                    val visibleCols = (24f * barGrowProgress.coerceIn(0f, 1f)).toInt().coerceIn(1, 24)
+                    for (r in 0 until 7) {
+                        for (c in 0 until visibleCols) {
+                            val v = matrix[r][c]
+                            val ratio = v.toFloat() / maxCell.toFloat()
+                            val cellColor = when {
+                                v <= 0 -> tokens.chartGridLine
+                                ratio < 0.25f -> accentColor.copy(alpha = 0.22f)
+                                ratio < 0.50f -> accentColor.copy(alpha = 0.45f)
+                                ratio < 0.75f -> accentColor.copy(alpha = 0.72f)
+                                else -> accentColor.copy(alpha = 0.95f)
+                            }
+                            val x = c * (cellW + gap)
+                            val y = r * (cellH + gap)
+                            drawRoundRect(
+                                color = cellColor,
+                                topLeft = Offset(x, y),
+                                size = Size(cellW, cellH),
+                                cornerRadius = corner
+                            )
+                            if (hoverCell == (r to c)) {
+                                drawRoundRect(
+                                    color = Color.White,
+                                    topLeft = Offset(x, y),
+                                    size = Size(cellW, cellH),
+                                    cornerRadius = corner,
+                                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx())
+                                )
+                            }
+                        }
+                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    listOf("00:00", "06:00", "12:00", "18:00", "23:00").forEach { lbl ->
+                        Text(lbl, style = MaterialTheme.typography.labelSmall, color = tokens.textMuted)
+                    }
+                }
+            }
+        }
+    }
+
     if (windowClass == DesktopWindowClass.EXPANDED || windowClass == DesktopWindowClass.LARGE) {
         Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Column(modifier = Modifier.weight(1.1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 renderTrendCard(Modifier.fillMaxWidth())
+                renderHourlyHeatmapCard(Modifier.fillMaxWidth())
                 renderTodayAppsCard(Modifier.fillMaxWidth())
             }
             Column(modifier = Modifier.weight(0.9f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -368,6 +582,7 @@ fun DesktopStatsCharts(
     } else {
         Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             renderTrendCard(Modifier.fillMaxWidth())
+            renderHourlyHeatmapCard(Modifier.fillMaxWidth())
             renderRiskCard(Modifier.fillMaxWidth())
             renderTodayAppsCard(Modifier.fillMaxWidth())
             renderWeeklyTop5Card(Modifier.fillMaxWidth())

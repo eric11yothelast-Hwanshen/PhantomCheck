@@ -141,6 +141,10 @@ data class DesktopSettings(
     val rulesCollapseMuted: Boolean = false,
     // #504 Light/Dark theme mode toggle
     val lightTheme: Boolean = false,
+    // #662 v6.0.0 UI/UX redesign settings (D4: 36dp borderless title bar default ON with native fallback)
+    val useCustomTitleBar: Boolean = true,
+    val sidebarRailMode: Boolean = true,
+    val miniDockEnabled: Boolean = false,
     // #513 Toast customization, frequency control & one-click DND (all additive, preserving existing keys)
     val quickDndActive: Boolean = false,
     val toastWidthDp: Int = 360, // 280..480
@@ -284,6 +288,9 @@ object DesktopSettingsStore {
             rulesCollapseTags = p.getProperty("rulesCollapseTags", "false").toBoolean(),
             rulesCollapseMuted = p.getProperty("rulesCollapseMuted", "false").toBoolean(),
             lightTheme = p.getProperty("lightTheme", "false").toBoolean(),
+            useCustomTitleBar = p.getProperty("useCustomTitleBar", "true").toBoolean(),
+            sidebarRailMode = p.getProperty("sidebarRailMode", "true").toBoolean(),
+            miniDockEnabled = p.getProperty("miniDockEnabled", "false").toBoolean(),
             quickDndActive = p.getProperty("quickDndActive", "false").toBoolean(),
             toastWidthDp = p.getProperty("toastWidthDp", "360").toIntOrNull()?.coerceIn(280, 480) ?: 360,
             toastHeightDp = p.getProperty("toastHeightDp", "112").toIntOrNull()?.coerceIn(84, 180) ?: 112,
@@ -475,6 +482,9 @@ object DesktopSettingsStore {
             p.setProperty("rulesCollapseTags", s.rulesCollapseTags.toString())
             p.setProperty("rulesCollapseMuted", s.rulesCollapseMuted.toString())
             p.setProperty("lightTheme", s.lightTheme.toString())
+            p.setProperty("useCustomTitleBar", s.useCustomTitleBar.toString())
+            p.setProperty("sidebarRailMode", s.sidebarRailMode.toString())
+            p.setProperty("miniDockEnabled", s.miniDockEnabled.toString())
             p.setProperty("quickDndActive", s.quickDndActive.toString())
             p.setProperty("toastWidthDp", s.toastWidthDp.toString())
             p.setProperty("toastHeightDp", s.toastHeightDp.toString())

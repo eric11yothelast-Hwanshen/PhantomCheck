@@ -214,6 +214,7 @@ fun DesktopApp(
     requestedTabKey: String? = null,
     onRequestedTabConsumed: () -> Unit = {},
     triggerUpdateCheckTick: Int = 0,
+    openSearchPaletteTick: Int = 0,
     onMirrorNotification: (title: String, body: String) -> Unit = { _, _ -> }
 ) {
     val gson = remember { Gson() }
@@ -1027,7 +1028,7 @@ fun DesktopApp(
                         }
                         ev.isCtrlPressed && ev.key == Key.B -> {
                             if (compactSidebarExpanded) compactSidebarExpanded = false else compactSidebarExpanded = true
-                            DesktopSettingsStore.update { it.copy(sidebarCollapsed = !it.sidebarCollapsed) }
+                            DesktopSettingsStore.update { val next = !(it.sidebarCollapsed || it.sidebarRailMode); it.copy(sidebarCollapsed = next, sidebarRailMode = next) }
                             true
                         }
                         ev.key == Key.Slash && ev.isShiftPressed -> {
@@ -1082,18 +1083,18 @@ fun DesktopApp(
                     val effectiveSidebarCollapsed = if (windowClass == DesktopWindowClass.COMPACT) {
                         !compactSidebarExpanded
                     } else {
-                        settings.sidebarCollapsed
+                        settings.sidebarCollapsed || settings.sidebarRailMode
                     }
                     val totalUnread = remember(stats.unread, conversations) {
                         maxOf(stats.unread, conversations.sumOf { it.unreadCount })
                     }
 
                 Row(modifier = Modifier.fillMaxSize()) {
-                    // #589 A1 resizable sidebar (120–320dp, persisted) + group/tooltip navigation
+                    // #662 64dp 毛玻璃導航軌（預設收合為 64dp 導航軌，Ctrl+B 或展開鈕切換回 sidebarWidthDp）
                     var sidebarWidthLocal by remember(settings.sidebarWidthDp) {
                         mutableFloatStateOf(settings.sidebarWidthDp.coerceIn(120, 320).toFloat())
                     }
-                    val sidebarW = if (effectiveSidebarCollapsed) 76.dp else sidebarWidthLocal.coerceIn(120f, 320f).dp
+                    val sidebarW = if (effectiveSidebarCollapsed) 64.dp else sidebarWidthLocal.coerceIn(120f, 320f).dp
                     val sidebarDragState = rememberDraggableState { delta ->
                         sidebarWidthLocal = (sidebarWidthLocal + delta).coerceIn(120f, 320f)
                     }
@@ -1150,7 +1151,7 @@ fun DesktopApp(
                                         if (windowClass == DesktopWindowClass.COMPACT) {
                                             compactSidebarExpanded = !compactSidebarExpanded
                                         } else {
-                                            DesktopSettingsStore.update { it.copy(sidebarCollapsed = !it.sidebarCollapsed) }
+                                            DesktopSettingsStore.update { val next = !(it.sidebarCollapsed || it.sidebarRailMode); it.copy(sidebarCollapsed = next, sidebarRailMode = next) }
                                         }
                                     }
                                 ) {
@@ -2127,6 +2128,12 @@ fun DesktopApp(
                     )
                 }
 
+                // #662 Title bar Ctrl+K search capsule trigger
+                LaunchedEffect(openSearchPaletteTick) {
+                    if (openSearchPaletteTick > 0) {
+                        globalSearchOpen = true
+                    }
+                }
                 // #589 A2 global quick search palette
                 if (globalSearchOpen) {
                     LaunchedEffect(globalSearchResults.size) {

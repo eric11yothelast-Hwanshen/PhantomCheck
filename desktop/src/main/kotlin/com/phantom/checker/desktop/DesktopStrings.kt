@@ -855,4 +855,26 @@ object DesktopStrings {
     val settingsSearchSuggestions get() = t("試試：通知、側欄、主題、連線、更新", "Try: notification, sidebar, theme, connection, update")
     val settingsRailHint get() = t("選擇分類，右側內容同步高亮。", "Pick a category; the right pane stays in sync.")
     val settingsJumpHint get() = t("已跳到對應設定分類", "Jumped to the matching category")
+
+    // #662 Batch 8: Desktop 3-column rail, 36dp custom title bar (D4), mini dock, Bezier & heatmap
+    val titleBarSearchHint get() = t("搜尋指令或訊息… (Ctrl+K)", "Search commands or messages… (Ctrl+K)")
+    val titleBarMinimize get() = t("最小化", "Minimize")
+    val titleBarMaximize get() = t("最大化 / 還原", "Maximize / Restore")
+    val titleBarClose get() = t("關閉", "Close")
+    val titleBarMiniDock get() = t("迷你通知中心", "Mini Notification Dock")
+    val titleBarDnd get() = t("勿擾模式", "Do Not Disturb")
+    val settingsUseNativeTitleBar get() = t("使用系統原生標題列（重啟後生效）", "Use system native title bar (restart to apply)")
+    val settingsUseNativeTitleBarHint get() = t("若在特殊多螢幕縮放或視窗管理工具下異常，可切回系統原生標題列。", "Fallback to OS native title bar on unusual multi-monitor DPI or window managers.")
+    val settingsMiniDockToggle get() = t("啟用螢幕邊緣迷你通知中心", "Enable edge-docked Mini Notification Center")
+    val settingsMiniDockHint get() = t("於螢幕右緣顯示 12dp 窄條，滑鼠懸停自動展開檢視未讀與快速回覆。", "Docks a 12dp strip on the right screen edge; hover to expand and quick-reply.")
+    val miniDockTitle get() = t("迷你通知中心", "Mini Notifications")
+    val miniDockEmpty get() = t("目前沒有未讀鏡射通知", "No unread mirrored notifications")
+    val miniDockOpenMain get() = t("開啟主視窗", "Open Main")
+    val miniDockPin get() = t("釘選展開", "Pin Open")
+    val miniDockReplyPlaceholder get() = t("快速回覆…（Enter 送出）", "Quick reply… (Enter to send)")
+    val statsChartStyleCurve get() = t("平滑曲線", "Curve")
+    val statsChartStyleBar get() = t("長條圖", "Bars")
+    val statsHourlyHeatmapTitle get() = t("7×24 時段熱力圖", "7×24 Hourly Heatmap")
+    fun statsHeatmapTooltip(dayLabel: String, hour: Int, count: Int): String =
+        t("$dayLabel ${"%02d".format(hour)}:00 — $count 則", "$dayLabel ${"%02d".format(hour)}:00 — $count msgs")
 }

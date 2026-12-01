@@ -49,6 +49,10 @@ class DesktopContrastTest {
                 assertRatio("warning", tokens.warning, effSurface, minText)
                 assertRatio("error", tokens.error, effSurface, minText)
                 assertRatio("onAccent", tokens.onAccent, tokens.accent, 4.5)
+                assertRatio("riskAlert/container", tokens.riskAlert, tokens.riskAlertContainer, 4.5)
+                assertRatio("pendingReply/container", tokens.pendingReply, tokens.pendingReplyContainer, 4.5)
+                assertRatio("aiReasoning/container", tokens.aiReasoning, tokens.aiReasoningContainer, 4.5)
+                assertRatio("safeArchived/container", tokens.safeArchived, tokens.safeArchivedContainer, 4.5)
 
                 if (isHc) {
                     assertRatio("border(non-text)", tokens.border, effSurface, 3.0)

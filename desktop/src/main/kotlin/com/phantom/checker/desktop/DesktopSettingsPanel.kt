@@ -1817,7 +1817,42 @@ fun DesktopSettingsCenter(
                                 Text(DesktopStrings.collapseSidebar, style = MaterialTheme.typography.bodySmall, color = tokens.textSecondary)
                                 Switch(
                                     checked = settings.sidebarCollapsed,
-                                    onCheckedChange = { c -> DesktopSettingsStore.update { it.copy(sidebarCollapsed = c) } }
+                                    onCheckedChange = { c ->
+                                        DesktopSettingsStore.update { it.copy(sidebarCollapsed = c, sidebarRailMode = c) }
+                                    }
+                                )
+                            }
+                            HorizontalDivider(color = tokens.border)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(DesktopStrings.settingsUseNativeTitleBar, style = MaterialTheme.typography.bodyMedium, color = tokens.textPrimary)
+                                    Text(DesktopStrings.settingsUseNativeTitleBarHint, style = MaterialTheme.typography.labelSmall, color = tokens.textMuted)
+                                }
+                                Switch(
+                                    checked = !settings.useCustomTitleBar,
+                                    onCheckedChange = { useNative ->
+                                        DesktopSettingsStore.update { it.copy(useCustomTitleBar = !useNative) }
+                                    }
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(DesktopStrings.settingsMiniDockToggle, style = MaterialTheme.typography.bodyMedium, color = tokens.textPrimary)
+                                    Text(DesktopStrings.settingsMiniDockHint, style = MaterialTheme.typography.labelSmall, color = tokens.textMuted)
+                                }
+                                Switch(
+                                    checked = settings.miniDockEnabled,
+                                    onCheckedChange = { enabled ->
+                                        DesktopSettingsStore.update { it.copy(miniDockEnabled = enabled) }
+                                    }
                                 )
                             }
                             HorizontalDivider(color = tokens.border)

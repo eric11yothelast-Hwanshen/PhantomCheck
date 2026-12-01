@@ -6,6 +6,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -303,23 +306,38 @@ fun main(args: Array<String>) {
         // #615 Desktop widget card (today's to-dos + latest unread + battery), off by default
         DesktopWidgetCardWindow(settings = settings, server = server)
 
+        // #662 Edge-docked Compact Mini-Mode notification dock
+        DesktopMiniDockWindow(
+            settings = settings,
+            server = server,
+            onOpenMainWindow = { showAndFocusMainWindow("MESSAGES") }
+        )
+
+        var openSearchPaletteTick by remember { mutableStateOf(0) }
+        val useCustomTitleBarAtLaunch = remember { settings.useCustomTitleBar }
+        val handleCloseRequest: () -> Unit = {
+            saveWindowGeometry(windowState)
+            if (traySupported && settings.closeBehavior == CloseBehavior.MINIMIZE_TO_TRAY) {
+                isWindowVisible = false
+                DesktopDiagnostics.info("Tray", "Window minimized to system tray")
+            } else {
+                performFullExit()
+            }
+        }
+
         Window(
             visible = isWindowVisible,
-            onCloseRequest = {
-                saveWindowGeometry(windowState)
-                if (traySupported && settings.closeBehavior == CloseBehavior.MINIMIZE_TO_TRAY) {
-                    isWindowVisible = false
-                    DesktopDiagnostics.info("Tray", "Window minimized to system tray")
-                } else {
-                    performFullExit()
-                }
-            },
+            onCloseRequest = handleCloseRequest,
             state = windowState,
             title = DesktopStrings.appTitle,
-            icon = trayIcon
+            icon = trayIcon,
+            undecorated = useCustomTitleBarAtLaunch,
         ) {
             LaunchedEffect(Unit) {
                 window.minimumSize = Dimension(880, 560)
+                if (useCustomTitleBarAtLaunch) {
+                    installBorderlessResizeSupport(window, Dimension(880, 560))
+                }
             }
             LaunchedEffect(isWindowVisible, focusRequestTick) {
                 if (isWindowVisible) {
@@ -332,27 +350,64 @@ fun main(args: Array<String>) {
                 }
             }
             ProvideDesktopTheme(settings) {
-                DesktopApp(
-                    server = server,
-                    manageLifecycle = false,
-                    isWindowVisible = isWindowVisible,
-                    requestedTabKey = requestedTabKey,
-                    onRequestedTabConsumed = { requestedTabKey = null },
-                    triggerUpdateCheckTick = triggerUpdateCheckTick,
-                    onMirrorNotification = { title, body ->
-                        if (traySupported) {
-                            runCatching {
-                                trayState.sendNotification(
-                                    Notification(
-                                        title = title.ifBlank { DesktopStrings.appTitle },
-                                        message = body,
-                                        type = Notification.Type.Info
-                                    )
-                                )
-                            }
+                val tokens = LocalDesktopTokens.current
+                androidx.compose.foundation.layout.Column(
+                    modifier = androidx.compose.ui.Modifier
+                        .fillMaxSize()
+                        .let { m ->
+                            if (useCustomTitleBarAtLaunch) {
+                                m.border(1.dp, tokens.border)
+                            } else m
                         }
+                ) {
+                    if (useCustomTitleBarAtLaunch) {
+                        DesktopTitleBar(
+                            windowState = windowState,
+                            serverState = serverState,
+                            settings = settings,
+                            isDndActive = isNotifPaused || settings.quickDndActive,
+                            onOpenSearchPalette = { openSearchPaletteTick += 1 },
+                            onClickConnectionStatus = { requestedTabKey = "HOME" },
+                            onToggleMiniDock = {
+                                DesktopSettingsStore.update { it.copy(miniDockEnabled = !it.miniDockEnabled) }
+                            },
+                            onToggleDnd = {
+                                if (DesktopNotificationBus.isPausedNow()) {
+                                    DesktopNotificationBus.resumeNotifications()
+                                } else {
+                                    DesktopNotificationBus.pauseForOneHour()
+                                }
+                            },
+                            onCloseRequest = handleCloseRequest,
+                        )
                     }
-                )
+                    androidx.compose.foundation.layout.Box(
+                        modifier = androidx.compose.ui.Modifier.weight(1f).fillMaxWidth()
+                    ) {
+                        DesktopApp(
+                            server = server,
+                            manageLifecycle = false,
+                            isWindowVisible = isWindowVisible,
+                            requestedTabKey = requestedTabKey,
+                            onRequestedTabConsumed = { requestedTabKey = null },
+                            triggerUpdateCheckTick = triggerUpdateCheckTick,
+                            openSearchPaletteTick = openSearchPaletteTick,
+                            onMirrorNotification = { title, body ->
+                                if (traySupported) {
+                                    runCatching {
+                                        trayState.sendNotification(
+                                            Notification(
+                                                title = title.ifBlank { DesktopStrings.appTitle },
+                                                message = body,
+                                                type = Notification.Type.Info
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                        )
+                    }
+                }
             }
         }
     }
