@@ -453,6 +453,7 @@ internal fun MessagesHomeTab(
                 unreadCount = unreadCount,
                 todayScamCount = todayScamCount,
                 onClick = { onSelectFilter(if (unreadCount > 0) MessageFilter.Unread else MessageFilter.All) },
+                onMarkAllRead = onMarkAllRead,
                 modifier = statsBoundsMod,
             )
         } else {
