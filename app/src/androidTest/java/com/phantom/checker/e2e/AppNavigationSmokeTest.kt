@@ -49,15 +49,19 @@ class AppNavigationSmokeTest {
         compose.onNodeWithContentDescription(str(R.string.common_notes)).performClick()
         compose.waitForText(str(R.string.notes_s_7dff4f))
 
-        compose.onNodeWithContentDescription(str(R.string.common_memory)).performClick()
+        compose.onNodeWithText(str(R.string.notes_subtab_memory)).performClick()
         compose.waitForText(str(R.string.memory_s_c425e2))
 
         compose.onNodeWithContentDescription(str(R.string.common_insight)).performClick()
         compose.waitForText(str(R.string.common_partner))
         compose.onNodeWithText(str(R.string.common_stats)).assertExists()
 
-        compose.onNodeWithContentDescription(str(R.string.common_link)).performClick()
+        compose.onNodeWithContentDescription(str(R.string.common_messages)).performClick()
+        compose.waitForText(str(R.string.bento_link_title))
+        compose.onNodeWithText(str(R.string.bento_link_title)).performClick()
         compose.waitForText(str(R.string.link_hub_status_title))
+        compose.onNodeWithContentDescription(str(R.string.link_hub_back)).performClick()
+        compose.waitForTextGone(str(R.string.link_hub_status_title))
 
         compose.onNodeWithContentDescription(str(R.string.common_assistant)).performClick()
         compose.waitForTextGone(str(R.string.link_hub_status_title))
