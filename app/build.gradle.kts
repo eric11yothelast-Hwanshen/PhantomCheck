@@ -20,8 +20,8 @@ android {
         applicationId = "com.phantom.checker"
         minSdk = 26
         targetSdk = 36
-        versionCode = 72
-        versionName = "6.0.1"
+        versionCode = 73
+        versionName = "6.0.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("String", "MISTRAL_BASE_URL", "\"${localProps.getProperty("mistral.baseUrl", "")}\"")

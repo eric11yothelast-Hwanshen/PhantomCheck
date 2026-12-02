@@ -53,6 +53,15 @@ Android 智慧防詐訊息管理 App：在不觸發原 App 已讀的前提下攔
 
 完整變更紀錄請參閱 [CHANGELOG.md](CHANGELOG.md)。
 
+### v6.0.2 更新重點（versionCode 73，桌面端 0.13.2，2026-12-02）
+
+- **CENTER「全部標已讀」補回（#673）**：中央堆疊模式的 44dp 迷你摘要條列尾新增緊湊 `TextButton`，僅未讀 > 0 時顯示，點擊自消費並與 LIST 模式共用同一 `onMarkAllRead` 實作，迷你條高度不變。
+- **助手名稱與頭像重複顯示修復（#674）**：移除 `ChatWorkbenchAiBlock` 前的 legacy 頭像＋名稱列，一般與主動聊天室各只保留一組標頭；預設助手名顯示 `chat_s_8dd976`（與頂欄同邏輯），模型膠囊底色不透明度提升至 ≥ 0.9。
+- **可讀性與 WCAG 2.2 AA 對比（#676）**：聊天時間戳 10sp→11sp 並改高對比實色；`BentoStatusCard`、`BentoMetricCard` 與未選中分頁文字於 Light／Dark／高對比三主題校正，附可重跑對比 JVM 單測。
+- **桌面端 0.13.2（#676）**：修復 CYAN 強調色下選中／外發訊息 metadata 對比，並讓跨端「全部標已讀」後桌面未讀統計即時刷新。
+- **測試（#675）**：`AppNavigationSmokeTest.smoke01` 對齊四分頁契約（`notes_s_7dff4f`、`memory_s_c425e2`、`common_partner`＋`common_stats`、`bento_link_title`），修復排程 E2E run #8，並新增 CENTER 一鍵已讀 smoke。
+- 本版 `versionCode` 73、`versionName` 6.0.2、桌面端 `0.13.2`，為測試版（pre-release），實測通過後於同一 tag 升格。
+
 ### v6.0.0 更新重點（versionCode 71，桌面端 0.13.0，2026-12-01）
 
 - **引用至 AI 對話入口全面鋪設（#657）**：中央堆疊卡片長按／操作選單、對話頁單則長按與頂部選單、多選批次列、App 群組選單「引用最新一則」、訊息詳情頁皆可引用至 AI 對話，一律複用既有 `quoteMessagesToAi` 管線與 `MAX_QUOTES` 上限提示。

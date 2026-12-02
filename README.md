@@ -51,6 +51,15 @@ Before use, please read the [Privacy Policy (PRIVACY.md)](PRIVACY.md) and [Discl
 
 For the complete changelog, see [CHANGELOG.md](CHANGELOG.md).
 
+### v6.0.2 Release Highlights (versionCode 73, Desktop 0.13.2, 2026-12-02)
+
+- **CENTER "Mark All Read" Restored (#673)**: the 44dp mini summary strip in CENTER stack mode now carries a compact `TextButton` at the end of the row (shown only when unread > 0) that shares the exact `onMarkAllRead` path with LIST mode.
+- **Duplicate Assistant Name/Avatar Fixed (#674)**: the legacy avatar + name row ahead of `ChatWorkbenchAiBlock` was removed, so regular and proactive AI chatrooms each render one header; the default assistant shows `chat_s_8dd976` (same resolution as the top bar) and the model pill now uses >= 0.9 opacity background.
+- **Readability & WCAG 2.2 AA Contrast (#676)**: chat timestamps go from 10sp to 11sp with high-contrast solid colour; `BentoStatusCard`, `BentoMetricCard` and unselected tab text were corrected across Light / Dark / high-contrast themes, with a re-runnable contrast JVM test.
+- **Desktop 0.13.2 (#676)**: metadata contrast under the CYAN accent fixed, and desktop unread stats refresh instantly after a cross-device "mark all read".
+- **Tests (#675)**: `AppNavigationSmokeTest.smoke01` now follows the four-tab contract (`notes_s_7dff4f`, `memory_s_c425e2`, `common_partner` + `common_stats`, `bento_link_title`), fixing scheduled E2E run #8, plus a new CENTER mark-all-read smoke.
+- **中文摘要**：CENTER 堆疊模式補回「全部標已讀」（44dp 迷你條不變、與 LIST 共用實作）；AI 聊天室移除重複的助手頭像＋名稱列，模型膠囊底色不透明度提升；聊天時間戳 10sp→11sp 且三主題達 WCAG 2.2 AA；桌面 0.13.2 修復 CYAN 強調色下 metadata 對比並讓跨端「全部標已讀」即時刷新；E2E 導覽 smoke 對齊四分頁契約（修復排程 run #8）。本版 `versionCode` 73、`versionName` 6.0.2，為測試版（pre-release）。
+
 ### v6.0.0 Release Highlights (versionCode 71, Desktop 0.13.0, 2026-12-01)
 
 - **Quote-to-AI Everywhere (#657)**: quote any message to the AI conversation from the center stacked card long-press / action menu, the conversation page (single long-press, top bar menu and multi-select batch bar), the App-group menu ("quote latest message") and the message detail page, all reusing the existing `quoteMessagesToAi` pipeline with the `MAX_QUOTES` limit prompt.

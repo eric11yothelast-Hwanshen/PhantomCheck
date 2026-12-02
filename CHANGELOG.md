@@ -3,6 +3,37 @@
 本專案遵循 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/) 格式，並採用語意化版本控制。
 This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses Semantic Versioning.
 
+## [6.0.2] - 2026-12-02
+
+> **測試版（pre-release）**：本版為 v6.0.2 測試版，僅供實機驗收，尚未升格為正式版；`releases/latest` 仍指向 v6.0.0。實測通過後於同一 tag 取消 pre-release 升格，不另打 tag。
+> **Beta notice**: this is a pre-release for device verification only; `releases/latest` still points at v6.0.0 until the release is promoted on the same tag.
+
+- **Tag 範圍**：[`v6.0.1...v6.0.2`](https://github.com/eric11yothelast-Hwanshen/PhantomCheck/compare/v6.0.1...v6.0.2)（`versionCode = 73`、`versionName = "6.0.2"`；桌面端 `desktopVersion = "0.13.2"`）
+- **發佈資產**：簽章 `app-release.apk`、`PhantomCheckDesktop-0.13.2-setup.exe`，並附 `.sha256` 校驗檔。
+- **Tag Compare**: `versionCode = 73`, `versionName = "6.0.2"`, Desktop `desktopVersion = "0.13.2"`.
+- **Release Assets**: signed `app-release.apk` and `PhantomCheckDesktop-0.13.2-setup.exe`, plus `.sha256` checksums.
+
+### 修復（手機）
+- **CENTER 堆疊模式「全部標已讀」入口補回（#673）**：v6.0.1 B4 改版後 CENTER 模式僅渲染 44dp 迷你摘要條，一鍵已讀按鈕只留在 LIST 分支；本版於 `BentoMiniSummaryStrip` 列尾補回緊湊 `TextButton`，僅在未讀數 > 0 時顯示，點擊自消費不外溢並與 LIST 路徑共用同一 `onMarkAllRead` 實作，迷你條高度維持 44dp 不變。
+- **AI 聊天室助手名稱與頭像重複顯示修復（#674）**：移除 `ChatScreen` 殘留的 legacy 頭像＋名稱列，一般與主動聊天室皆只保留工作台標頭一組；預設助手名時工作台標頭顯示與頂欄一致的 `chat_s_8dd976`；模型膠囊底色不透明度提升至 ≥ 0.9，雙主題對比達標。
+- **聊天時間戳與對比度（#676）**：使用者泡泡時間戳由 10sp 提升為 11sp 並改用高對比實色，Light／Dark／高對比三種主題皆達 WCAG 2.2 AA（4.5:1）；`BentoStatusCard` 離線狀態文字、`BentoMetricCard` 副標與未選中分頁文字同步校正，未改動視覺風格。
+
+### 修復（桌面 0.13.2）
+- **選中／外發訊息 metadata 對比不足修復（#676）**：CYAN 強調色下 metadata 文字對比不足已調整至達標。
+- **「全部標已讀」跨端同步刷新**：手機端全部標已讀後，桌面未讀統計與懸浮資料即時刷新（沿用既有 DEVICE_STATUS／同步協定，`PROTOCOL_VERSION` 未變動，零新增依賴與權限）。
+
+### 測試
+- **E2E 導覽 smoke 對齊四分頁新契約（#675）**：`AppNavigationSmokeTest.smoke01` 改以 `notes_s_7dff4f`、`memory_s_c425e2`、`common_partner`＋`common_stats`、`bento_link_title` 等新節點契約驗證，修復排程 E2E run #8 失敗；全程使用 App 內建字串比對與 `waitUntil`／`waitForText`，無固定 sleep。
+- **新增 CENTER 一鍵已讀 smoke**：注入 2 筆未讀 → 斷言按鈕存在可點 → 點擊後 DAO 未讀歸零。
+- **新增可重跑 WCAG 對比 JVM 單測**：以 WCAG 相對亮度公式量測熱點色票，Light／Dark／高對比三輪 ratio 表隨 PR 附上。
+
+### English
+- **Fixed (Android)** — CENTER stack mode "mark all read" entry restored (#673): the compact TextButton sits at the end of the 44dp mini summary strip, renders only when unread > 0, consumes its own click, and shares the LIST `onMarkAllRead` implementation.
+- **Fixed (Android)** — duplicate assistant avatar/name row removed from both the regular and proactive AI chatrooms (#674); the workbench header shows `chat_s_8dd976` for the default assistant and the model-pill background opacity was raised to >= 0.9 so both themes reach 4.5:1.
+- **Fixed (Android)** — chat timestamps raised from 10sp to 11sp with high-contrast solid colour, and the remaining contrast hot spots (`BentoStatusCard` statusText, `BentoMetricCard` subtitle, unselected secondary tab text) corrected across Light / Dark / high-contrast themes to WCAG 2.2 AA (#676).
+- **Fixed (Desktop 0.13.2)** — selected/outgoing message metadata contrast under the CYAN accent (#676); desktop unread stats and floating data now refresh immediately after a cross-device "mark all read" (existing DEVICE_STATUS / sync protocol, `PROTOCOL_VERSION` unchanged).
+- **Tests** — E2E navigation smoke aligned to the new four-tab contract (#675, fixes scheduled E2E run #8), a new CENTER mark-all-read smoke, and a re-runnable WCAG contrast JVM unit test with a three-theme ratio table on the PR.
+
 ## [6.0.1] - 2026-12-01
 
 > **測試版（pre-release）**：本版為 v6.0.1 測試版，僅供實機驗收，尚未升格為正式版；`releases/latest` 仍指向 v6.0.0。
