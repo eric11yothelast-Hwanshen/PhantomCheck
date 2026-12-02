@@ -443,9 +443,9 @@ fun PhantomGlassCard(
 
 /**
  * #270 / #276 中央聚焦垂直滾輪堆疊（Vertical Center-Focused Card Stack）：
- * - 以 LazyColumn + LazyListState(cacheWindow = LazyLayoutCacheWindow(behindFraction = 1f, aheadFraction = 0.5f))
+ * - 以 LazyColumn(cacheWindow = LazyLayoutCacheWindow(behindFraction = 1f, aheadFraction = 0.5f))
  *   + rememberSnapFlingBehavior(snapPosition = SnapPosition.Start) 實作連續慣性滑動與單調統一吸附（s_i = i * exposure）。
- * - 使用 remember { LazyListState(...) } 不保存捲動位置，每次進頁自第 0 張開始。
+ * - 使用 remember { LazyListState() } 不保存捲動位置，每次進頁自第 0 張開始。
  * - 裁切層唯一性（A1）：唯一 clipToBounds 只允許在最外層 BoxWithConstraints，內部焦點容器與單卡插槽不得再疊加 clipToBounds。
  * - 上方卡片組合與繪製（A2）：透過對稱的 top/bottom contentPadding（leadingPaddingDp ≥ 3 * exposure 且與 trailingPaddingDp 互補，
  *   維持總捲動區間 [0, (n-1)*exposure] 不變），確保焦點上方 2~3 張卡片位於 LazyColumn visibleItemsInfo 內並穩定繪製。
@@ -457,7 +457,6 @@ fun PhantomGlassCard(
  * - scale = (1f - scaleStep * |u|).coerceAtLeast(0.82f)，pivot = TransformOrigin(0.5f, 0f) 頂緣對齊消除深層累積誤差。
  * - viewport 內 alpha 一律 1f，僅對真正超出容器上下邊界的部分以 edgeFade 像素距離線性淡出。
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun <T> CenterFocusCardStack(
     items: List<T>,
@@ -473,12 +472,11 @@ fun <T> CenterFocusCardStack(
     cardContent: @Composable (T) -> Unit
 ) {
     if (items.isEmpty()) return
-    val listState = remember {
-        LazyListState(
-            cacheWindow = LazyLayoutCacheWindow(
-                behindFraction = 1f,
-                aheadFraction = 0.5f
-            )
+    val listState = remember { LazyListState() }
+    val cacheWindow = remember {
+        LazyLayoutCacheWindow(
+            behindFraction = 1f,
+            aheadFraction = 0.5f
         )
     }
     val density = LocalDensity.current
@@ -526,6 +524,7 @@ fun <T> CenterFocusCardStack(
 
         LazyColumn(
             state = listState,
+            cacheWindow = cacheWindow,
             modifier = Modifier.fillMaxSize(),
             flingBehavior = flingBehavior,
             contentPadding = PaddingValues(top = leadingPaddingDp, bottom = trailingPaddingDp),
