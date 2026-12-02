@@ -5,15 +5,15 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -36,7 +36,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -59,7 +62,8 @@ import com.phantom.checker.ui.phantomSemantic
 import com.phantom.checker.ui.warning
 
 /**
- * #662 首頁 2×2 Bento 玻璃摘要區（LIST 模式顯示；minHeight = 84.dp 自適應 fontScale 1.3）：
+ * #680 首頁單列 4 格緊湊 Bento 玻璃摘要區（LIST 模式顯示；minHeight = 64.dp，
+ * 可用寬度 < 360.dp 或 fontScale ≥ 1.3 自動退回 2×2 FlowRow 防裁切）：
  * 1. 今日未讀重要人脈（電光藍 pendingReply）
  * 2. 待取貨／帳單提醒（琥珀 warning）
  * 3. 攔截風險數（翡翠綠 0 件／琥珀紅脈衝 ≥1 件）
@@ -79,72 +83,92 @@ fun BentoSummaryGrid(
     val semantic = MaterialTheme.colorScheme.phantomSemantic
     val linkStatus by DesktopLinkClient.status.collectAsState()
     val isDesktopOnline = linkStatus.connState == PhoneLinkConnState.CONNECTED
-    val desktopSubtitle = if (isDesktopOnline) {
+    val desktopStatusText = if (isDesktopOnline) {
         linkStatus.connectedDesktopName.ifBlank { stringResource(R.string.bento_link_online) }
     } else {
         stringResource(R.string.bento_link_offline)
     }
 
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            BentoMetricCard(
-                title = stringResource(R.string.bento_unread_title),
-                subtitle = stringResource(R.string.bento_unread_sub),
-                count = unreadCount,
-                icon = Icons.Default.Email,
-                accentColor = semantic.pendingReply,
-                containerColor = semantic.pendingReplyContainer,
-                pulseRisk = false,
-                onClick = onClickUnread,
-                modifier = Modifier.weight(1f),
-            )
-            BentoMetricCard(
-                title = stringResource(R.string.bento_pickup_title),
-                subtitle = stringResource(R.string.bento_pickup_sub),
-                count = pickupAndBillCount,
-                icon = Icons.Default.Notifications,
-                accentColor = MaterialTheme.colorScheme.warning,
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                pulseRisk = false,
-                onClick = onClickPickups,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            BentoMetricCard(
-                title = stringResource(R.string.bento_risk_title),
-                subtitle = if (todayScamCount > 0) {
-                    stringResource(R.string.bento_risk_alert)
-                } else {
-                    stringResource(R.string.bento_risk_safe)
-                },
-                count = todayScamCount,
-                icon = Icons.Default.Warning,
-                accentColor = if (todayScamCount > 0) semantic.riskAlert else semantic.safeArchived,
-                containerColor = if (todayScamCount > 0) semantic.riskAlertContainer else semantic.safeArchivedContainer,
-                pulseRisk = todayScamCount > 0,
-                onClick = onClickRisks,
-                modifier = Modifier.weight(1f),
-            )
-            BentoStatusCard(
-                title = stringResource(R.string.bento_link_title),
-                statusText = desktopSubtitle,
-                isOnline = isDesktopOnline,
-                icon = LinkDevicesIcon,
-                accentColor = if (isDesktopOnline) semantic.safeArchived else MaterialTheme.colorScheme.onSurfaceVariant,
-                containerColor = if (isDesktopOnline) semantic.safeArchivedContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                onClick = onClickDesktopLink,
-                modifier = Modifier.weight(1f),
-            )
+    val unreadTitle = stringResource(R.string.bento_unread_title)
+    val unreadSub = stringResource(R.string.bento_unread_sub)
+    val pickupTitle = stringResource(R.string.bento_pickup_title)
+    val pickupSub = stringResource(R.string.bento_pickup_sub)
+    val riskTitle = stringResource(R.string.bento_risk_title)
+    val riskSub = if (todayScamCount > 0) {
+        stringResource(R.string.bento_risk_alert)
+    } else {
+        stringResource(R.string.bento_risk_safe)
+    }
+    val linkTitle = stringResource(R.string.bento_link_title)
+    val warningColor = MaterialTheme.colorScheme.warning
+    val surfaceHigh = MaterialTheme.colorScheme.surfaceContainerHigh
+    val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
+
+    val renderCards: @Composable (Modifier) -> Unit = { cardModifier ->
+        BentoMetricCard(
+            title = unreadTitle,
+            subtitle = unreadSub,
+            count = unreadCount,
+            icon = Icons.Default.Email,
+            accentColor = semantic.pendingReply,
+            containerColor = semantic.pendingReplyContainer,
+            pulseRisk = false,
+            onClick = onClickUnread,
+            modifier = cardModifier,
+        )
+        BentoMetricCard(
+            title = pickupTitle,
+            subtitle = pickupSub,
+            count = pickupAndBillCount,
+            icon = Icons.Default.Notifications,
+            accentColor = warningColor,
+            containerColor = surfaceHigh,
+            pulseRisk = false,
+            onClick = onClickPickups,
+            modifier = cardModifier,
+        )
+        BentoMetricCard(
+            title = riskTitle,
+            subtitle = riskSub,
+            count = todayScamCount,
+            icon = Icons.Default.Warning,
+            accentColor = if (todayScamCount > 0) semantic.riskAlert else semantic.safeArchived,
+            containerColor = if (todayScamCount > 0) semantic.riskAlertContainer else semantic.safeArchivedContainer,
+            pulseRisk = todayScamCount > 0,
+            onClick = onClickRisks,
+            modifier = cardModifier,
+        )
+        BentoStatusCard(
+            title = linkTitle,
+            statusText = desktopStatusText,
+            isOnline = isDesktopOnline,
+            icon = LinkDevicesIcon,
+            accentColor = if (isDesktopOnline) semantic.safeArchived else onSurfaceVariant,
+            containerColor = if (isDesktopOnline) semantic.safeArchivedContainer else surfaceHigh,
+            onClick = onClickDesktopLink,
+            modifier = cardModifier,
+        )
+    }
+
+    val fontScale = LocalDensity.current.fontScale
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val useTwoRows = maxWidth < 360.dp || fontScale >= 1.3f
+        if (useTwoRows) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                maxItemsInEachRow = 2,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                renderCards(Modifier.weight(1f))
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                renderCards(Modifier.weight(1f))
+            }
         }
     }
 }
@@ -246,31 +270,33 @@ private fun BentoMetricCard(
     val highContrast = LocalHighContrast.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val semantic = MaterialTheme.colorScheme.phantomSemantic
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(16.dp)
+    val a11yDesc = "$title, $count, $subtitle"
     Surface(
         shape = shape,
         color = if (highContrast) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainer,
         modifier = modifier
-            .heightIn(min = 84.dp)
+            .heightIn(min = 64.dp)
             .pressableScale(0.96f)
             .clip(shape)
             .then(
                 if (highContrast) {
                     Modifier.border(1.5.dp, MaterialTheme.colorScheme.outline, shape)
                 } else {
-                    Modifier.innerGlowBorder(cornerRadius = 20.dp, isDark = isDark, tier = GlassTier.SURFACE)
+                    Modifier.innerGlowBorder(cornerRadius = 16.dp, isDark = isDark, tier = GlassTier.SURFACE)
                 }
             )
             .riskPulseBorder(
                 active = pulseRisk && !highContrast,
-                cornerRadius = 20.dp,
+                cornerRadius = 16.dp,
                 startColor = semantic.riskPulseGlowStart,
                 endColor = semantic.riskPulseGlowEnd,
             )
+            .semantics { contentDescription = a11yDesc }
             .clickable(onClick = onClick),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Row(
@@ -280,7 +306,7 @@ private fun BentoMetricCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
+                        .size(22.dp)
                         .clip(CircleShape)
                         .background(containerColor),
                     contentAlignment = Alignment.Center,
@@ -289,33 +315,25 @@ private fun BentoMetricCard(
                         imageVector = icon,
                         contentDescription = null,
                         tint = accentColor,
-                        modifier = Modifier.size(15.dp),
+                        modifier = Modifier.size(13.dp),
                     )
                 }
                 PhantomAnimatedCount(
                     count = count,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
                     color = if (count > 0) accentColor else MaterialTheme.colorScheme.onSurface,
                 )
             }
-            Column(modifier = Modifier.padding(top = 6.dp)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp),
+            )
         }
     }
 }
@@ -333,25 +351,27 @@ private fun BentoStatusCard(
 ) {
     val highContrast = LocalHighContrast.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(16.dp)
+    val a11yDesc = "$title, $statusText"
     Surface(
         shape = shape,
         color = if (highContrast) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainer,
         modifier = modifier
-            .heightIn(min = 84.dp)
+            .heightIn(min = 64.dp)
             .pressableScale(0.96f)
             .clip(shape)
             .then(
                 if (highContrast) {
                     Modifier.border(1.5.dp, MaterialTheme.colorScheme.outline, shape)
                 } else {
-                    Modifier.innerGlowBorder(cornerRadius = 20.dp, isDark = isDark, tier = GlassTier.SURFACE)
+                    Modifier.innerGlowBorder(cornerRadius = 16.dp, isDark = isDark, tier = GlassTier.SURFACE)
                 }
             )
+            .semantics { contentDescription = a11yDesc }
             .clickable(onClick = onClick),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Row(
@@ -361,7 +381,7 @@ private fun BentoStatusCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
+                        .size(22.dp)
                         .clip(CircleShape)
                         .background(containerColor),
                     contentAlignment = Alignment.Center,
@@ -370,7 +390,7 @@ private fun BentoStatusCard(
                         imageVector = icon,
                         contentDescription = null,
                         tint = accentColor,
-                        modifier = Modifier.size(15.dp),
+                        modifier = Modifier.size(13.dp),
                     )
                 }
                 Box(
@@ -380,23 +400,15 @@ private fun BentoStatusCard(
                         .background(if (isOnline) accentColor else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
                 )
             }
-            Column(modifier = Modifier.padding(top = 6.dp)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = statusText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (isOnline) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp),
+            )
         }
     }
 }

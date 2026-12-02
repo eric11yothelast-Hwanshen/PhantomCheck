@@ -438,7 +438,7 @@ internal fun MessagesHomeTab(
             }
         }
 
-        // #662 首頁 Bento 摘要區（LIST 模式 2×2 玻璃卡；CENTER 模式單行 44dp 迷你條保留 CenterFocusCardStack 幾何零改動）
+        // #680 首頁 Bento 摘要區（LIST 模式單列 4 格緊湊玻璃卡，窄幅／大字體自動退回 2×2；CENTER 模式單行 44dp 迷你條保留 CenterFocusCardStack 幾何零改動）
         val pickupTodoCount = remember(todoedMsgIds, appGroups) {
             todoedMsgIds.size
         }
