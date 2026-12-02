@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.phantom.checker.ui.LocalHighContrast
 import com.phantom.checker.ui.phantomSemantic
 
 /**
@@ -39,6 +40,7 @@ fun ChatWorkbenchAiBlock(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val semantic = MaterialTheme.colorScheme.phantomSemantic
+    val highContrast = LocalHighContrast.current
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -68,7 +70,9 @@ fun ChatWorkbenchAiBlock(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(semantic.aiReasoningContainer.copy(alpha = 0.72f))
+                        .background(
+                            semantic.aiReasoningContainer.copy(alpha = if (highContrast) 1.0f else 0.92f)
+                        )
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 ) {
                     Text(
