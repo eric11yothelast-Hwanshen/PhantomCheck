@@ -53,6 +53,14 @@ Android 智慧防詐訊息管理 App：在不觸發原 App 已讀的前提下攔
 
 完整變更紀錄請參閱 [CHANGELOG.md](CHANGELOG.md)。
 
+### v6.0.3 更新重點（versionCode 74，桌面端 0.13.3，2026-12-02）
+
+- **LIST 模式 Bento 單列緊湊化（#680）**：首頁 2×2 Bento 摘要（約 184dp）改為單列 4 格緊湊卡（約 70dp），訊息清單可視高度增加約 114dp；卡片採 64dp 最小高度、16dp 圓角與 22dp 圖示底，窄幅（< 360dp）或 fontScale ≥ 1.3 自動退回兩行 `FlowRow`，原有副標語意保留於 `contentDescription`。
+- **Compose BOM 2026.11.01 與 compileSdk 37.1（#682）**：Compose BOM 由 2026.09.00 升至 2026.11.01、compileSdk 對齊 37.1；`CenterFocusCardStack` 遷移官方 `LazyColumn(cacheWindow = …)` 參數版 API 並移除多餘 `@OptIn`，堆疊幾何與手感零變動。
+- **已讀／星標事件驅動同步（#681）**：手機端所有標記已讀與星標切換（一鍵已讀、左滑、批次、AI 指令）改為事件驅動即時推播桌面，斷線零開銷；桌面未載入分頁時以手機權威 `STATS_SNAPSHOT` 收斂未讀數，不再低估。
+- **桌面端 0.13.3（#681）**：`CHAT_STREAM_CHUNK`／`CHAT_STREAM_END` 補會話隔離守衛，切換會話不再誤插氣泡；對話頁日期分隔與排程解析改用常數化 `java.time` formatter 與預編譯 Regex。
+- 本版 `versionCode` 74、`versionName` 6.0.3、桌面端 `0.13.3`，為測試版（pre-release），實測通過後於同一 tag 升格。
+
 ### v6.0.2 更新重點（versionCode 73，桌面端 0.13.2，2026-12-02）
 
 - **CENTER「全部標已讀」補回（#673）**：中央堆疊模式的 44dp 迷你摘要條列尾新增緊湊 `TextButton`，僅未讀 > 0 時顯示，點擊自消費並與 LIST 模式共用同一 `onMarkAllRead` 實作，迷你條高度不變。

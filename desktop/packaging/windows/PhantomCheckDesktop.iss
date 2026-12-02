@@ -3,7 +3,7 @@
 ; Sole Windows update channel (legacy jpackage MSI retired in #496; PrepareToInstall auto-cleans legacy MSI/Inno).
 
 #ifndef MyAppVersion
-  #define MyAppVersion "0.13.2"
+  #define MyAppVersion "0.13.3"
 #endif
 
 #define MyAppName "PhantomCheck Desktop"

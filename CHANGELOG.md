@@ -3,6 +3,32 @@
 本專案遵循 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/) 格式，並採用語意化版本控制。
 This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses Semantic Versioning.
 
+## [6.0.3] - 2026-12-02
+
+> **測試版（pre-release）**：本版為 v6.0.3 測試版，僅供實機驗收，尚未升格為正式版；`releases/latest` 仍指向 v6.0.0。實測通過後於同一 tag 取消 pre-release 升格，不另打 tag。
+> **Beta notice**: this is a pre-release for device verification only; `releases/latest` still points at v6.0.0 until the release is promoted on the same tag.
+
+- **Tag 範圍**：[`v6.0.2...v6.0.3`](https://github.com/eric11yothelast-Hwanshen/PhantomCheck/compare/v6.0.2...v6.0.3)（`versionCode = 74`、`versionName = "6.0.3"`；桌面端 `desktopVersion = "0.13.3"`）
+- **發佈資產**：簽章 `app-release.apk`、`PhantomCheckDesktop-0.13.3-setup.exe`，並附 `.sha256` 校驗檔。
+- **Tag Compare**: `versionCode = 74`, `versionName = "6.0.3"`, Desktop `desktopVersion = "0.13.3"`.
+- **Release Assets**: signed `app-release.apk` and `PhantomCheckDesktop-0.13.3-setup.exe`, plus `.sha256` checksums.
+
+### 修復（手機）
+- **LIST 模式 Bento 摘要區緊湊化（#680）**：首頁 Bento 由 2×2 大卡（約 184dp）改為單列 4 格緊湊卡（約 70dp），訊息清單可視高度增加約 114dp；卡片改 64dp 最小高度、16dp 圓角與 22dp 圖示底，窄幅（< 360dp）或 fontScale ≥ 1.3 自動退回 FlowRow 兩行，副標語意併入 `contentDescription`，無障礙語意不減、CENTER 模式與中央堆疊手感零改動。
+
+### 變更（依賴）
+- **compose-bom 2026.11.01 與 compileSdk 37.1（#682）**：Compose BOM 由 2026.09.00 升級至 2026.11.01、compileSdk 對齊 37.1；中央堆疊 `CenterFocusCardStack` 快取視窗遷移官方參數版 `LazyColumn(cacheWindow = …)` API 並移除多餘 `@OptIn`，幾何常數與手感零變動。
+
+### 修復（雙端同步）
+- **已讀／星標事件驅動即時同步（#681）**：手機端所有標記已讀與切換星標入口（一鍵已讀、左滑、批次、AI 指令）改為事件驅動即時推播桌面，斷線時零開銷；桌面未載入分頁時改以手機權威 `STATS_SNAPSHOT` 快照收斂未讀數，避免低估。
+- **桌面 AI 串流會話隔離（#681）**：`CHAT_STREAM_CHUNK`／`CHAT_STREAM_END` 補會話隔離守衛，切換會話時不再誤插氣泡。
+- **熱路徑效能（#681）**：對話頁日期分隔改 `java.time` 與常數化 formatter、排程解析 Regex 常數化，移除重複建構，行為等價。
+
+### English
+- **Fixed (Android)** — LIST mode Bento summary compacted (#680): the 2×2 large cards (~184dp) became a single row of four compact cards (~70dp), freeing ~114dp of message-list viewport; cards use 64dp min height / 16dp corners / 22dp icon container, fall back to a two-row FlowRow below 360dp width or fontScale ≥ 1.3, and keep subtitle semantics in `contentDescription`; CENTER mode and stack feel unchanged.
+- **Changed (dependencies)** — compose-bom 2026.09.00 → 2026.11.01 and compileSdk 37 → 37.1 (#682); `CenterFocusCardStack` cache window migrated to the official `LazyColumn(cacheWindow = …)` parameter API with the redundant `@OptIn` removed, geometry and feel unchanged.
+- **Fixed (cross-device sync)** — read/star changes on the phone (mark-all-read, swipe, batch, AI command) now push to the desktop event-driven with zero cost while disconnected (#681); the desktop reconciles unread counts from the phone-authoritative `STATS_SNAPSHOT` when pages are not loaded; `CHAT_STREAM_*` gained session guards so switching sessions cannot inject bubbles; date dividers and schedule parsing moved to constant formatters/regexes with equivalent behaviour.
+
 ## [6.0.2] - 2026-12-02
 
 > **測試版（pre-release）**：本版為 v6.0.2 測試版，僅供實機驗收，尚未升格為正式版；`releases/latest` 仍指向 v6.0.0。實測通過後於同一 tag 取消 pre-release 升格，不另打 tag。

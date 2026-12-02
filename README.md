@@ -51,6 +51,14 @@ Before use, please read the [Privacy Policy (PRIVACY.md)](PRIVACY.md) and [Discl
 
 For the complete changelog, see [CHANGELOG.md](CHANGELOG.md).
 
+### v6.0.3 Release Highlights (versionCode 74, Desktop 0.13.3, 2026-12-02)
+
+- **Compact LIST Bento Row (#680)**: the home 2×2 Bento summary (~184dp) is now a single row of four compact cards (~70dp), handing back ~114dp of message-list viewport; cards use a 64dp minimum height, 16dp corners and a 22dp icon container, automatically fall back to a two-row `FlowRow` below 360dp width or at fontScale ≥ 1.3, and keep the previous subtitle meaning inside `contentDescription`.
+- **Compose BOM 2026.11.01 & compileSdk 37.1 (#682)**: Compose BOM moved from 2026.09.00 to 2026.11.01 with compileSdk aligned to 37.1; `CenterFocusCardStack` migrates to the official `LazyColumn(cacheWindow = …)` parameter API and drops the redundant `@OptIn`, with stack geometry and feel untouched.
+- **Event-driven Read/Star Sync (#681)**: every phone-side mark-read and star toggle (mark-all-read, swipe, batch, AI command) now pushes to the desktop event-driven with zero cost while disconnected; the desktop reconciles unread counts from the phone-authoritative `STATS_SNAPSHOT` when a page is not loaded, so unread counts no longer under-report.
+- **Desktop 0.13.3 (#681)**: `CHAT_STREAM_CHUNK` / `CHAT_STREAM_END` now carry session guards so switching sessions cannot inject bubbles; date dividers and schedule parsing moved to constant `java.time` formatters and pre-compiled regexes for hot-path performance.
+- **中文摘要**：訊息頁 LIST 模式 Bento 由 2×2 大卡改為單列 4 格緊湊卡，清單可視高度增加約 114dp，窄幅／大字體自動退回兩行且無障礙語意保留；Compose BOM 升 2026.11.01、compileSdk 37.1，中央堆疊快取視窗遷移官方參數版 API、手感零變動；手機已讀／星標改事件驅動即時同步桌面，桌面未載入分頁以權威統計快照收斂，AI 串流補會話隔離；本版 `versionCode` 74、`versionName` 6.0.3、桌面端 `0.13.3`，為測試版（pre-release）。
+
 ### v6.0.2 Release Highlights (versionCode 73, Desktop 0.13.2, 2026-12-02)
 
 - **CENTER "Mark All Read" Restored (#673)**: the 44dp mini summary strip in CENTER stack mode now carries a compact `TextButton` at the end of the row (shown only when unread > 0) that shares the exact `onMarkAllRead` path with LIST mode.
