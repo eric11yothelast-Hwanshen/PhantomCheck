@@ -993,7 +993,7 @@ internal fun DesktopMessagesPage(
                                                         when {
                                                             itemSelected -> tokens.selectedBg
                                                             outgoing -> accentColor.copy(alpha = 0.14f)
-                                                            else -> tokens.surfaceElevated.copy(alpha = 0.65f)
+                                                            else -> tokens.surfaceElevated.copy(alpha = if (tokens.isHighContrast) 1f else 0.65f)
                                                         }
                                                     )
                                                     .border(
@@ -1027,8 +1027,8 @@ internal fun DesktopMessagesPage(
                                                         color = when (item.riskLabel.lowercase()) {
                                                             "scam" -> tokens.error
                                                             "suspicious", "warning" -> tokens.warning
-                                                            else -> tokens.textMuted
-                                                        }
+                                                            else -> if (itemSelected || outgoing) tokens.textSecondary else tokens.textMuted
+                                                        },
                                                     )
                                                 }
                                                 Spacer(Modifier.height(3.dp))

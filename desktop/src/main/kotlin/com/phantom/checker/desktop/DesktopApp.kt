@@ -642,9 +642,24 @@ fun DesktopApp(
                 }
                 LinkMsgType.MESSAGE_READ_SYNC -> {
                     val sync = runCatching { gson.fromJson(env.payloadJson, MessageReadSyncPush::class.java) }.getOrNull() ?: return@collect
-                    messages = if (sync.all) messages.map { it.copy(isRead = true) } else {
+                    if (sync.all) {
+                        messages = messages.map { it.copy(isRead = true) }
+                        stats = stats.copy(unread = 0)
+                        DesktopHoverDataHolder.updateStats(stats)
+                    } else {
                         val idSet = sync.ids.toSet()
-                        messages.map { if (it.id in idSet) it.copy(isRead = true) else it }
+                        val newlyRead = messages.count { it.id in idSet && !it.isRead }
+                        messages = messages.map { if (it.id in idSet) it.copy(isRead = true) else it }
+                        if (newlyRead > 0) {
+                            stats = stats.copy(unread = (stats.unread - newlyRead).coerceAtLeast(0))
+                            DesktopHoverDataHolder.updateStats(stats)
+                        }
+                    }
+                }
+                LinkMsgType.MESSAGES_MARK_READ_RES -> {
+                    val res = runCatching { gson.fromJson(env.payloadJson, MarkReadRes::class.java) }.getOrNull() ?: return@collect
+                    if (res.ok) {
+                        scope.launch { server.sendCommand(LinkMsgType.STATS_SNAPSHOT, reqId(), emptyMap<String, String>()) }
                     }
                 }
                 LinkMsgType.MESSAGE_STAR_SYNC -> {

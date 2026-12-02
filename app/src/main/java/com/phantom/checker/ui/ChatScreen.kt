@@ -3419,9 +3419,11 @@ fun ChatAssistantTab(
                                             Spacer(modifier = Modifier.height(3.dp))
                                             Text(
                                                 text = bubbleTimeText,
-                                                fontSize = 10.sp,
-                                                lineHeight = 12.sp,
-                                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.76f),
+                                                fontSize = 11.sp,
+                                                lineHeight = 14.sp,
+                                                color = MaterialTheme.colorScheme.onPrimary.copy(
+                                                    alpha = if (LocalHighContrast.current) 1.0f else 0.90f
+                                                ),
                                                 maxLines = 1,
                                                 softWrap = false,
                                                 modifier = Modifier.align(Alignment.End)
@@ -3495,9 +3497,9 @@ fun ChatAssistantTab(
                                             ) {
                                                 Text(
                                                     text = bubbleTimeText,
-                                                    fontSize = 10.sp,
-                                                    lineHeight = 12.sp,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                                    fontSize = 11.sp,
+                                                    lineHeight = 14.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     maxLines = 1,
                                                     softWrap = false
                                                 )
