@@ -205,17 +205,17 @@ class ConversationActivity : ComponentActivity() {
     }
 }
 
+private val DATE_DIVIDER_FORMATTER: java.time.format.DateTimeFormatter =
+    java.time.format.DateTimeFormatter.ofPattern("MM/dd")
+
 private fun formatDateDivider(context: android.content.Context, ts: Long): String {
-    val msgCal = Calendar.getInstance().apply { timeInMillis = ts }
-    val todayCal = Calendar.getInstance()
-    val yesterdayCal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
-    fun sameDay(a: Calendar, b: Calendar) =
-        a.get(Calendar.YEAR) == b.get(Calendar.YEAR) &&
-            a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR)
+    val zone = java.time.ZoneId.systemDefault()
+    val msgDate = java.time.Instant.ofEpochMilli(ts).atZone(zone).toLocalDate()
+    val today = java.time.LocalDate.now(zone)
     return when {
-        sameDay(msgCal, todayCal) -> context.getString(R.string.common_today_day)
-        sameDay(msgCal, yesterdayCal) -> context.getString(R.string.common_yesterday)
-        else -> SimpleDateFormat("MM/dd", Locale.getDefault()).format(Date(ts))
+        msgDate == today -> context.getString(R.string.common_today_day)
+        msgDate == today.minusDays(1) -> context.getString(R.string.common_yesterday)
+        else -> msgDate.format(DATE_DIVIDER_FORMATTER)
     }
 }
 
@@ -336,6 +336,9 @@ fun ConversationScreen(
             val msgs = dao.byConversationKeyset(packageName, conversationKey, null, pageSize)
                 .sortedWith(CONVERSATION_MSG_ORDER)
             val ids = msgs.map { it.id }
+            if (marked > 0) {
+                com.phantom.checker.service.DesktopLinkClient.notifyMessagesRead(ids = ids)
+            }
             val tagRows = if (ids.isEmpty()) emptyList() else db.tagDao().tagsForMessages(ids)
             val tagsGrouped = tagRows.groupBy { it.messageId }
             val tagIdsGrouped = tagsGrouped.mapValues { (_, list) -> list.map { it.tagId }.toSet() }
@@ -652,6 +655,7 @@ fun ConversationScreen(
                             scope.launch {
                                 withContext(Dispatchers.IO) {
                                     AppDatabaseHolder.db(appCtx).messageDao().setStarred(msg.id, nextStar)
+                                    com.phantom.checker.service.DesktopLinkClient.notifyMessageStarred(msg.id, nextStar)
                                 }
                                 sheetMessage = null
                                 refreshTrigger++
@@ -965,6 +969,7 @@ fun ConversationScreen(
                                 scope.launch {
                                     withContext(Dispatchers.IO) {
                                         AppDatabaseHolder.db(appCtx).messageDao().markReadByIds(ids)
+                                        com.phantom.checker.service.DesktopLinkClient.notifyMessagesRead(ids = ids)
                                     }
                                     StatsForegroundService.startOrRefresh(appCtx)
                                     WidgetUpdater.scheduleRefresh(appCtx)
@@ -982,6 +987,7 @@ fun ConversationScreen(
                                 scope.launch {
                                     withContext(Dispatchers.IO) {
                                         AppDatabaseHolder.db(appCtx).messageDao().setStarredByIds(ids, true)
+                                        ids.forEach { com.phantom.checker.service.DesktopLinkClient.notifyMessageStarred(it, true) }
                                     }
                                     isMultiSelectMode = false
                                     selectedMessageIds = emptySet()

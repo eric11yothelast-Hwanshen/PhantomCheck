@@ -1438,7 +1438,11 @@ internal fun MessagesHomeTab(
                                                 .clickable {
                                                     revealedMsgId = null
                                                     swipeScope.launch(Dispatchers.IO) {
-                                                        AppDatabaseHolder.db(ctx.applicationContext).messageDao().markReadByIds(listOf(m.id))
+                                                        val appCtx = ctx.applicationContext
+                                                        AppDatabaseHolder.db(appCtx).messageDao().markReadByIds(listOf(m.id))
+                                                        com.phantom.checker.service.DesktopLinkClient.notifyMessagesRead(ids = listOf(m.id))
+                                                        com.phantom.checker.service.StatsForegroundService.startOrRefresh(appCtx)
+                                                        com.phantom.checker.widget.WidgetUpdater.scheduleRefresh(appCtx)
                                                     }
                                                 }
                                         ) {

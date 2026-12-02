@@ -329,6 +329,7 @@ fun MessageDetailScreen(
                     scope.launch {
                         withContext(Dispatchers.IO) {
                             AppDatabaseHolder.db(appCtx).messageDao().setStarred(msg.id, nextStar)
+                            com.phantom.checker.service.DesktopLinkClient.notifyMessageStarred(msg.id, nextStar)
                         }
                         message = msg.copy(isStarred = nextStar)
                         snackbarHostState.showSnackbar(if (nextStar) resCtx.getString(R.string.common_starred_added) else resCtx.getString(R.string.common_starred_removed))

@@ -313,15 +313,22 @@ object DesktopChatState {
                 }
             }
 
-            // #612 串流增量／結束
+            // #612 串流增量／結束（#681 C1 補齊會話隔離，與 CHAT_REPLY 一致）
             LinkMsgType.CHAT_STREAM_CHUNK -> {
                 val push = runCatching { gson.fromJson(env.payloadJson, ChatStreamChunkPush::class.java) }.getOrNull() ?: return
-                if (push.sessionId > 0L) _sessionId.value = push.sessionId
+                val current = _sessionId.value
+                if (current != 0L && push.sessionId > 0L && push.sessionId != current) return
+                if (push.sessionId > 0L) {
+                    pendingNewSession = false
+                    _sessionId.value = push.sessionId
+                }
                 _streamingText.value = _streamingText.value + push.delta
             }
 
             LinkMsgType.CHAT_STREAM_END -> {
                 val push = runCatching { gson.fromJson(env.payloadJson, ChatStreamEndPush::class.java) }.getOrNull() ?: return
+                val current = _sessionId.value
+                if (current != 0L && push.sessionId > 0L && push.sessionId != current) return
                 _streamingText.value = ""
                 if (push.content.isNotBlank()) {
                     val last = _bubbles.value.lastOrNull()

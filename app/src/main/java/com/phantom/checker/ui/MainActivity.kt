@@ -1500,6 +1500,7 @@ private fun PhantomCheckApp(
                             scope.launch {
                                 withContext(Dispatchers.IO) {
                                     AppDatabaseHolder.db(appCtx).messageDao().setStarred(msg.id, nextStar)
+                                    com.phantom.checker.service.DesktopLinkClient.notifyMessageStarred(msg.id, nextStar)
                                 }
                                 messageSheetTarget = null
                                 refreshTrigger++
@@ -1860,6 +1861,7 @@ private fun PhantomCheckApp(
                                     scope.launch {
                                         withContext(Dispatchers.IO) {
                                             AppDatabaseHolder.db(appCtx).messageDao().markReadByIds(ids)
+                                            com.phantom.checker.service.DesktopLinkClient.notifyMessagesRead(ids = ids)
                                         }
                                         StatsForegroundService.startOrRefresh(appCtx)
                                         WidgetUpdater.scheduleRefresh(appCtx)
@@ -1877,6 +1879,7 @@ private fun PhantomCheckApp(
                                     scope.launch {
                                         withContext(Dispatchers.IO) {
                                             AppDatabaseHolder.db(appCtx).messageDao().setStarredByIds(ids, true)
+                                            ids.forEach { com.phantom.checker.service.DesktopLinkClient.notifyMessageStarred(it, true) }
                                         }
                                         isMultiSelectMode = false
                                         selectedMessageIds = emptySet()
@@ -2418,6 +2421,7 @@ private fun PhantomCheckApp(
                             scope.launch {
                                 withContext(Dispatchers.IO) {
                                     AppDatabaseHolder.db(appCtx).messageDao().markAllRead()
+                                    com.phantom.checker.service.DesktopLinkClient.notifyMessagesRead(all = true)
                                 }
                                 StatsForegroundService.startOrRefresh(appCtx)
                                 WidgetUpdater.scheduleRefresh(appCtx)

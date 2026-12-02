@@ -5244,6 +5244,9 @@ fun ChatAssistantTab(
                                                                     db.messageDao().markNonScamReadSince(cal.timeInMillis)
                                                                 }
                                                             }
+                                                            if (count > 0) {
+                                                                com.phantom.checker.service.DesktopLinkClient.notifyMessagesRead(all = false)
+                                                            }
                                                             StatsForegroundService.startOrRefresh(appCtx, force = true)
                                                             com.phantom.checker.widget.WidgetUpdater.scheduleRefresh(appCtx, immediate = true)
                                                             resCtx.getString(R.string.chat_s_f51f1c, count)

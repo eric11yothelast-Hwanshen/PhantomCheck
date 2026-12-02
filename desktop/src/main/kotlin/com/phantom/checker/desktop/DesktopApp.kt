@@ -648,11 +648,18 @@ fun DesktopApp(
                         DesktopHoverDataHolder.updateStats(stats)
                     } else {
                         val idSet = sync.ids.toSet()
-                        val newlyRead = messages.count { it.id in idSet && !it.isRead }
-                        messages = messages.map { if (it.id in idSet) it.copy(isRead = true) else it }
+                        val newlyRead = if (idSet.isEmpty()) 0 else messages.count { it.id in idSet && !it.isRead }
+                        if (idSet.isNotEmpty()) {
+                            messages = messages.map { if (it.id in idSet) it.copy(isRead = true) else it }
+                        }
                         if (newlyRead > 0) {
                             stats = stats.copy(unread = (stats.unread - newlyRead).coerceAtLeast(0))
                             DesktopHoverDataHolder.updateStats(stats)
+                        }
+                        // #681 A3：若手機標讀的訊息落在桌面未載入分頁（newlyRead < idSet.size）或範圍標讀（idSet 為空），
+                        // 即時重取 STATS_SNAPSHOT 以手機權威快照覆蓋，避免 unread 低估且無需 MESSAGES_MARK_READ_RES。
+                        if (idSet.isEmpty() || newlyRead < idSet.size) {
+                            scope.launch { server.sendCommand(LinkMsgType.STATS_SNAPSHOT, reqId(), emptyMap<String, String>()) }
                         }
                     }
                 }

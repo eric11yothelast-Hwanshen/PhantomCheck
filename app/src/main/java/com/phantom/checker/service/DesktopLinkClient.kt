@@ -1124,6 +1124,31 @@ object DesktopLinkClient {
         }
     }
 
+    /**
+     * #681 手機端已讀狀態變更即時推播桌面（事件驅動、零輪詢；斷線時直接 return，零開銷）。
+     */
+    fun notifyMessagesRead(ids: List<Long> = emptyList(), all: Boolean = false) {
+        val ws = activeWs ?: return
+        if (!all && ids.isEmpty()) {
+            // 區間／範圍標已讀（如 markNonScamReadByApp）：送空 ids 觸發桌面重取 STATS_SNAPSHOT
+            runCatching { sendEnvelope(ws, LinkMsgType.MESSAGE_READ_SYNC, "", MessageReadSyncPush(ids = emptyList(), all = false)) }
+            return
+        }
+        runCatching {
+            sendEnvelope(ws, LinkMsgType.MESSAGE_READ_SYNC, "", MessageReadSyncPush(ids = ids, all = all))
+        }
+    }
+
+    /**
+     * #681 手機端星標狀態變更即時推播桌面（事件驅動、零輪詢；斷線時直接 return，零開銷）。
+     */
+    fun notifyMessageStarred(id: Long, isStarred: Boolean) {
+        val ws = activeWs ?: return
+        runCatching {
+            sendEnvelope(ws, LinkMsgType.MESSAGE_STAR_SYNC, "", MessageStarSyncPush(id = id, isStarred = isStarred))
+        }
+    }
+
     // ---- All 7+ bidirectional M2/#467 command handlers (Data sovereignty stays on phone) ----
 
     private suspend fun handleDesktopCommand(

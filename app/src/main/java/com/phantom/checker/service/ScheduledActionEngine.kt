@@ -89,6 +89,12 @@ object ScheduledActionEngine {
     private val WEEKDAY_EN_REGEX = Regex("\\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|wed|thu|fri|sat|sun)\\b", RegexOption.IGNORE_CASE)
     private val MONTHDAY_ZH_REGEX = Regex("每月\\s*(\\d{1,2})\\s*[號号日]?")
     private val MONTHDAY_EN_REGEX = Regex("\\b(?:on\\s+the\\s+)?(\\d{1,2})(?:st|nd|rd|th)?\\s+of\\s+(?:every|each)\\s+month\\b", RegexOption.IGNORE_CASE)
+    private val CADENCE_MONTHLY_EN_REGEX = Regex("\\b(every\\s+month|monthly)\\b", RegexOption.IGNORE_CASE)
+    private val CADENCE_WEEKLY_EN_REGEX = Regex("\\b(every\\s+week|weekly)\\b", RegexOption.IGNORE_CASE)
+    private val CADENCE_DAILY_EN_REGEX = Regex("\\b(every\\s+day|daily)\\b", RegexOption.IGNORE_CASE)
+    private val PROMPT_STOPWORDS_REGEX = Regex("(明天|後天|今晚|今天晚上|早上|上午|清晨|中午|下午|傍晚|晚上|晚間|凌晨|請|幫我|給我|替我)")
+    private val PROMPT_LEADING_PUNCT_REGEX = Regex("^[，,。.、:：\\s]+")
+    private val PROMPT_MULTI_SPACE_REGEX = Regex("\\s+")
 
     /**
      * 嚴格意圖閘門（#659 / #665）：僅使用者明確要求排程例行/定時任務時才嘗試解析；一般閒聊直接回傳 [ParseResult.NotScheduleIntent]。
@@ -110,13 +116,13 @@ object ScheduledActionEngine {
         if (!matchedRecurring && !matchedOnce) return ParseResult.NotScheduleIntent
 
         val cadence = when {
-            query.contains("每月") || query.contains("每個月") || Regex("\\b(every\\s+month|monthly)\\b", RegexOption.IGNORE_CASE).containsMatchIn(query) ->
+            query.contains("每月") || query.contains("每個月") || CADENCE_MONTHLY_EN_REGEX.containsMatchIn(query) ->
                 ScheduledActionEntity.CADENCE_MONTHLY
             query.contains("每週") || query.contains("每周") || query.contains("每星期") || query.contains("每個星期") ||
-                Regex("\\b(every\\s+week|weekly)\\b", RegexOption.IGNORE_CASE).containsMatchIn(query) ->
+                CADENCE_WEEKLY_EN_REGEX.containsMatchIn(query) ->
                 ScheduledActionEntity.CADENCE_WEEKLY
             query.contains("每天") || query.contains("每日") ||
-                Regex("\\b(every\\s+day|daily)\\b", RegexOption.IGNORE_CASE).containsMatchIn(query) ->
+                CADENCE_DAILY_EN_REGEX.containsMatchIn(query) ->
                 ScheduledActionEntity.CADENCE_DAILY
             else -> ScheduledActionEntity.CADENCE_ONCE
         }
@@ -245,8 +251,8 @@ object ScheduledActionEngine {
         s = s.replace(WEEKDAY_ZH_REGEX, " ")
         s = s.replace(MONTHDAY_ZH_REGEX, " ")
         s = s.replace(TIME_HHMM_REGEX, " ")
-        s = s.replace(Regex("(明天|後天|今晚|今天晚上|早上|上午|清晨|中午|下午|傍晚|晚上|晚間|凌晨|請|幫我|給我|替我)"), " ")
-        s = s.replace(Regex("^[，,。.、:：\\s]+"), "").replace(Regex("\\s+"), " ").trim()
+        s = s.replace(PROMPT_STOPWORDS_REGEX, " ")
+        s = s.replace(PROMPT_LEADING_PUNCT_REGEX, "").replace(PROMPT_MULTI_SPACE_REGEX, " ").trim()
         return s.ifBlank { query.trim() }
     }
 
