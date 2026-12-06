@@ -53,11 +53,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
 private const val MAX_INDEX_VELOCITY = 24f
-// #690：縮小底部分頁列液態水滴氣泡尺寸（區域常數，不動 PhantomMotion 共用常數）
-private val NavBarDropletInsetDp = 22.dp
+// #690/#698：底部分頁列液態水滴氣泡尺寸（區域常數，不動 PhantomMotion 共用常數；#698 增高縮寬）
+private val NavBarDropletInsetDp = 28.dp
 private val NavBarDropletMinWidthDp = 32.dp
-private val NavBarDropletHeightDp = 38.dp
-private val NavBarDropletCompactHeightDp = 31.dp
+private val NavBarDropletHeightDp = 42.dp
+private val NavBarDropletCompactHeightDp = 34.dp
 
 private fun Float.finiteOr(fallback: Float): Float = if (isFinite()) this else fallback
 
