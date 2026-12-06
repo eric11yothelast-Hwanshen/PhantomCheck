@@ -57,7 +57,7 @@ For the complete changelog, see [CHANGELOG.md](CHANGELOG.md).
 - **Repeat Notification Governance (#696)**: normalised signatures with a 72-hour window keep repeated notifications in history but stop them from creating duplicate notes/to-dos; semantic de-duplication drops to 0.82 and prefers event entities (date + time + place), updating an existing to-do instead of adding one. One-tap "exclude this app" (reversible) is in the rules panel and message detail, and signatures that keep repeating without producing new items enter a zero-token no-analysis allowlist with an undoable system notification.
 - **Local Calendar Entry Moved (#697)**: the collapsed calendar strip now fills the empty middle slot of the search row and shows a compact 📅 + count; expanding behaves exactly as before, with a FlowRow fallback on narrow widths or large font scales.
 - **Navigation Droplet Retuned (#698)**: the selected-tab droplet is 42dp tall with a 28dp inset — taller and narrower — while the liquid stretch and spring feel are untouched.
-- **中文摘要**：排程結果尾端標示聯網（含來源）或本機模式（含降級原因），輸出預算與任務字數上限放寬，本機路徑改為直答任務本體；重複通知以 72 小時簽名窗去重、語意去重改以事件實體比對並更新既有待辦、新增一鍵排除 App 與零 token 自動不分析白名單（加入時通知可復原）；本機行事曆收合入口移入搜尋列中間空位；底部水滴氣泡改為 42dp 高、28dp inset。本版 `versionCode` 76、`versionName` 6.2.0、桌面端維持 `0.13.4`，為測試版（pre-release），v6.1.0 維持 prerelease。
+- **中文摘要**：排程結果尾端標示聯網（含來源）或本機模式（含降級原因），輸出預算與任務字數上限放寬，本機路徑改為直答任務本體；重複通知以 72 小時簽名窗去重、語意去重改以事件實體比對並更新既有待辦、新增一鍵排除 App 與零 token 自動不分析白名單（加入時通知可復原）；本機行事曆收合入口移入搜尋列中間空位；底部水滴氣泡改為 42dp 高、28dp inset。本版 `versionCode` 76、`versionName` 6.2.0、桌面端維持 `0.13.4`，已升格為正式版（stable，`releases/latest` 指向本版），v6.1.0 維持 prerelease 由本版接棒。
 
 ### v6.1.0 Release Highlights (versionCode 75, Desktop 0.13.4, 2026-12-06)
 

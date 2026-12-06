@@ -5,8 +5,8 @@ This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
 ## [6.2.0] - 2026-12-06
 
-> **測試版（pre-release）**：本版為 v6.2.0 測試版，僅供實機驗收，尚未升格為正式版；`releases/latest` 仍指向 v6.0.3。v6.1.0 維持 prerelease 不升格，由本版驗證通過後直接升格 stable。實測通過後於同一 tag 取消 pre-release 升格，不另打 tag。
-> **Beta notice**: this is a pre-release for device verification only; `releases/latest` still points at v6.0.3 until the release is promoted on the same tag. v6.1.0 stays a pre-release; this version is promoted directly once verified.
+> **正式版（stable）**：本版已通過實機驗收，於同一 tag 升格為正式版，未重打 tag、未重新打包；`releases/latest` 指向 v6.2.0。v6.1.0 維持 prerelease 不升格，由本版直接接棒。
+> **Stable notice**: this version passed device verification and was promoted on the same tag without re-tagging or re-packaging; `releases/latest` now points at v6.2.0. v6.1.0 stays a pre-release, superseded directly by this version.
 
 - **Tag 範圍**：[`v6.1.0...v6.2.0`](https://github.com/eric11yothelast-Hwanshen/PhantomCheck/compare/v6.1.0...v6.2.0)（`versionCode = 76`、`versionName = "6.2.0"`；桌面端 `desktopVersion = "0.13.4"` 不變）
 - **發佈資產**：簽章 `app-release.apk`、`PhantomCheckDesktop-0.13.4-setup.exe`，並附 `.sha256` 校驗檔。
