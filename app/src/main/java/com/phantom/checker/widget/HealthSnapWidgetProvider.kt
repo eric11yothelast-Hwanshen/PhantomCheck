@@ -118,7 +118,8 @@ class HealthSnapWidgetProvider : AppWidgetProvider() {
 
         private fun computeSnapshotKey(appCtx: Context, snap: CachedHealthSnap): String {
             val localeTag = AppLocaleHelper.resolveEffectiveLocale(appCtx).toLanguageTag()
-            return "$localeTag|${snap.authorized}|${snap.hasStepsPerm}|${snap.hasSleepPerm}|${snap.steps}|${snap.sleepHours}"
+            val sourceKey = com.phantom.checker.util.PhantomPrefs.getHealthPreferredSource(appCtx)
+            return "$localeTag|$sourceKey|${snap.authorized}|${snap.hasStepsPerm}|${snap.hasSleepPerm}|${snap.steps}|${snap.sleepHours}"
         }
 
         private fun readCache(appCtx: Context): CachedHealthSnap? {
@@ -153,7 +154,8 @@ class HealthSnapWidgetProvider : AppWidgetProvider() {
         }
 
         /**
-         * 僅查詢今日步數與跨午夜睡眠的輕量聚合（不查心率／距離／熱量，避免多餘 Health Connect IPC）。
+         * 僅查詢今日步數與跨午夜睡眠的輕量聚合（不查心率／距離／熱量，避免多餘 Health Connect IPC；
+         * #687 同步套用 HealthConnectBridge 來源過濾，與 Stats 頁及聊天報表一致）。
          */
         private suspend fun readTodayStepsAndSleep(
             appCtx: Context,
@@ -161,6 +163,7 @@ class HealthSnapWidgetProvider : AppWidgetProvider() {
             hasSleepPerm: Boolean
         ): Pair<Long, Float> {
             val client = HealthConnectBridge.getClientSafely(appCtx) ?: return -1L to -1f
+            val originFilter = HealthConnectBridge.resolveDataOriginFilter(appCtx)
             val zone = ZoneId.systemDefault()
             val today = LocalDate.now(zone)
 
@@ -173,7 +176,8 @@ class HealthSnapWidgetProvider : AppWidgetProvider() {
                             timeRangeFilter = TimeRangeFilter.between(
                                 today.atStartOfDay(),
                                 today.plusDays(1).atStartOfDay()
-                            )
+                            ),
+                            dataOriginFilter = originFilter
                         )
                     )
                     res[StepsRecord.COUNT_TOTAL] ?: 0L
@@ -189,7 +193,8 @@ class HealthSnapWidgetProvider : AppWidgetProvider() {
                             timeRangeFilter = TimeRangeFilter.between(
                                 today.minusDays(1).atTime(LocalTime.of(18, 0)),
                                 today.atTime(LocalTime.of(18, 0))
-                            )
+                            ),
+                            dataOriginFilter = originFilter
                         )
                     )
                     val dur = res[SleepSessionRecord.SLEEP_DURATION_TOTAL]

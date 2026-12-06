@@ -3461,4 +3461,19 @@
     <string name="widget_manual_refresh">刷新小工具</string>
     <!-- #686 Scheduled Actions: View Result -->
     <string name="scheduled_view_result">查看結果</string>
+    <!-- #687 Health Connect Data Source Management -->
+    <string name="catalog_health_data_source_title">健康數據來源</string>
+    <string name="catalog_health_data_source_desc">選擇自動去重或指定單一偏好 Health Connect 來源 App</string>
+    <string name="catalog_health_data_source_aliases">健康來源 步數 熱量 重複計算 來源過濾 小米健康 三星健康 內建感測器</string>
+    <string name="health_source_auto_short">自動</string>
+    <string name="health_source_auto_title">自動（Health Connect 原生去重）</string>
+    <string name="health_source_auto_desc">步數／距離／睡眠依 Health Connect 優先權去重；熱量與心率在多來源時可能相加</string>
+    <string name="health_source_on_device">手機內建感測器</string>
+    <string name="health_source_current_fmt">目前：%1$s</string>
+    <string name="health_source_change_btn">切換</string>
+    <string name="health_source_badge_fmt">來源：%1$s</string>
+    <string name="health_source_picker_hint">列出近 30 日實際寫入健康數據的來源。若步數或熱量偏高，建議指定單一原廠健康 App。</string>
+    <string name="health_source_loading">正在掃描近 30 日健康來源…</string>
+    <string name="health_source_empty">近 30 日尚無可辨識的單一來源 App。</string>
+    <string name="health_source_multisource_hint">ℹ️ 偵測到多個健康來源：自動模式下熱量／心率可能多來源相加，點此指定單一偏好來源以對齊原廠數據。</string>
 </resources>

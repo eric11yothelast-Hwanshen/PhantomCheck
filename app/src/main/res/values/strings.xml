@@ -3461,4 +3461,19 @@
     <string name="widget_manual_refresh">Refresh widget</string>
     <!-- #686 Scheduled Actions: View Result -->
     <string name="scheduled_view_result">View result</string>
+    <!-- #687 Health Connect Data Source Management -->
+    <string name="catalog_health_data_source_title">Health Data Source</string>
+    <string name="catalog_health_data_source_desc">Choose automatic deduplication or a single preferred Health Connect source app</string>
+    <string name="catalog_health_data_source_aliases">health source steps calories duplicate origin mi fitness samsung health</string>
+    <string name="health_source_auto_short">Auto</string>
+    <string name="health_source_auto_title">Auto (Health Connect native deduplication)</string>
+    <string name="health_source_auto_desc">Uses Health Connect priority for steps/distance/sleep; calories and heart rate may sum across multiple sources</string>
+    <string name="health_source_on_device">On-device sensor</string>
+    <string name="health_source_current_fmt">Current: %1$s</string>
+    <string name="health_source_change_btn">Change</string>
+    <string name="health_source_badge_fmt">Source: %1$s</string>
+    <string name="health_source_picker_hint">Sources that wrote health records in the last 30 days. Picking a single app avoids duplicate step/calorie counting.</string>
+    <string name="health_source_loading">Scanning recent health data sources…</string>
+    <string name="health_source_empty">No individual app sources found in the last 30 days.</string>
+    <string name="health_source_multisource_hint">ℹ️ Multiple health sources detected in Auto mode. Calories/heart rate may be summed across sources — tap to pick a single preferred source.</string>
 </resources>

@@ -3120,6 +3120,23 @@ private const val KEY_EXPANDED_SUBCARDS = "settings_expanded_subcards"
         prefs(ctx).edit().putBoolean("health_ai_query_enabled", enabled).apply()
     }
 
+    /** #687 健康數據偏好來源（空字串 = 自動；"__on_device__" = 手機內建感測器；其餘 = App packageName） */
+    const val HEALTH_SOURCE_AUTO = ""
+    const val HEALTH_SOURCE_ON_DEVICE = "__on_device__"
+
+    fun getHealthPreferredSource(ctx: Context): String =
+        prefs(ctx).getString("health_preferred_data_origin", HEALTH_SOURCE_AUTO).orEmpty()
+
+    fun setHealthPreferredSource(ctx: Context, sourceKey: String, displayLabel: String = "") {
+        prefs(ctx).edit()
+            .putString("health_preferred_data_origin", sourceKey)
+            .putString("health_preferred_data_origin_label", displayLabel)
+            .apply()
+    }
+
+    fun getHealthPreferredSourceLabel(ctx: Context): String =
+        prefs(ctx).getString("health_preferred_data_origin_label", "").orEmpty()
+
     private val healthRuleHistoryLock = Any()
     private var healthRuleHistoryPrefsRef: SharedPreferences? = null
     private var cachedHealthRuleHistory: MutableList<Pair<String, Long>>? = null

@@ -1544,15 +1544,33 @@ private fun StatsHealthDetailCard(
     var loading30d by remember { mutableStateOf(false) }
     var hcAvailability by remember { mutableStateOf(com.phantom.checker.util.HealthConnectBridge.SdkAvailability.AVAILABLE) }
     var hcPerm by remember { mutableStateOf(com.phantom.checker.util.HealthConnectBridge.HealthPermissionStatus()) }
+    var sourceVersion by remember { mutableStateOf(0) }
+    var showSourcePicker by remember { mutableStateOf(false) }
+    val sourceDisplayName = remember(sourceVersion) {
+        com.phantom.checker.util.HealthConnectBridge.formatSourceDisplayName(ctx)
+    }
+    val isAutoSource = remember(sourceVersion) {
+        com.phantom.checker.util.PhantomPrefs.getHealthPreferredSource(appCtx).isBlank()
+    }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(sourceVersion) {
         hcAvailability = com.phantom.checker.util.HealthConnectBridge.checkAvailability(appCtx)
         hcPerm = com.phantom.checker.util.HealthConnectBridge.getPermissionStatus(appCtx)
         if (hcPerm.anyGranted) {
             trend7d = com.phantom.checker.util.HealthConnectBridge.readLast7DaysTrend(appCtx)
+            if (selectedPeriod == 2) {
+                loading30d = true
+                try {
+                    trend30d = com.phantom.checker.util.HealthConnectBridge.readRecentDaysTrend(appCtx, days = 30)
+                } finally {
+                    loading30d = false
+                }
+            } else {
+                trend30d = emptyList()
+            }
         }
     }
-    LaunchedEffect(selectedPeriod, hcPerm.anyGranted) {
+    LaunchedEffect(selectedPeriod, hcPerm.anyGranted, sourceVersion) {
         if (selectedPeriod == 2 && hcPerm.anyGranted && trend30d.isEmpty()) {
             loading30d = true
             try {
@@ -1566,6 +1584,16 @@ private fun StatsHealthDetailCard(
     val openPermHub = {
         ctx.startActivity(
             android.content.Intent(ctx, com.phantom.checker.ui.PermissionHubActivity::class.java)
+        )
+    }
+
+    if (showSourcePicker) {
+        com.phantom.checker.ui.HealthDataSourcePickerDialog(
+            onDismiss = { showSourcePicker = false },
+            onSelected = {
+                showSourcePicker = false
+                sourceVersion++
+            }
         )
     }
 
@@ -1587,6 +1615,15 @@ private fun StatsHealthDetailCard(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f)
                 )
+                if (hcAvailability == com.phantom.checker.util.HealthConnectBridge.SdkAvailability.AVAILABLE && hcPerm.anyGranted) {
+                    TextButton(onClick = { showSourcePicker = true }) {
+                        Text(
+                            text = stringResource(R.string.health_source_badge_fmt, sourceDisplayName),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1
+                        )
+                    }
+                }
                 if (!hcPerm.allGranted) {
                     TextButton(onClick = openPermHub) {
                         Text(
@@ -1611,6 +1648,25 @@ private fun StatsHealthDetailCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
+                val showMultiSourceHint = isAutoSource && (
+                    trend7d.any { it.multiSourceWarning } || trend30d.any { it.multiSourceWarning }
+                )
+                if (showMultiSourceHint) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showSourcePicker = true }
+                    ) {
+                        Text(
+                            text = stringResource(R.string.health_source_multisource_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                        )
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1756,7 +1812,8 @@ private fun StatsHealthDetailCard(
                             }
 
                             val maxSleep = trend7d.maxOf { it.sleepHours }.coerceAtLeast(8f)
-                            val maxSteps = trend7d.maxOf { it.steps }.coerceAtLeast(8000L)
+                            val maxSteps = trend7d.maxOf { it.steps }.coerceAtLeast(1L)
+                            val zeroTrackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
                             Text(
                                 text = stringResource(R.string.stats_s_db073f),
                                 style = MaterialTheme.typography.labelSmall,
@@ -1768,7 +1825,11 @@ private fun StatsHealthDetailCard(
                                 verticalAlignment = Alignment.Bottom
                             ) {
                                 trend7d.forEach { pt ->
-                                    val hFrac = (pt.sleepHours / maxSleep).coerceIn(0.08f, 1f)
+                                    val barHeightDp = if (pt.sleepHours > 0f) {
+                                        (34f * (pt.sleepHours / maxSleep)).coerceIn(6f, 34f).dp
+                                    } else {
+                                        2.dp
+                                    }
                                     Column(
                                         modifier = Modifier.weight(1f),
                                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1777,9 +1838,9 @@ private fun StatsHealthDetailCard(
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth(0.65f)
-                                                .height((34f * hFrac).dp)
+                                                .height(barHeightDp)
                                                 .background(
-                                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
+                                                    color = if (pt.sleepHours > 0f) MaterialTheme.colorScheme.primary.copy(alpha = 0.8f) else zeroTrackColor,
                                                     shape = RoundedCornerShape(4.dp)
                                                 )
                                         )
@@ -1802,7 +1863,11 @@ private fun StatsHealthDetailCard(
                                 verticalAlignment = Alignment.Bottom
                             ) {
                                 trend7d.forEach { pt ->
-                                    val hFrac = (pt.steps.toFloat() / maxSteps.toFloat()).coerceIn(0.08f, 1f)
+                                    val barHeightDp = if (pt.steps > 0L) {
+                                        (34f * (pt.steps.toFloat() / maxSteps.toFloat())).coerceIn(6f, 34f).dp
+                                    } else {
+                                        2.dp
+                                    }
                                     Column(
                                         modifier = Modifier.weight(1f),
                                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1811,9 +1876,9 @@ private fun StatsHealthDetailCard(
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth(0.65f)
-                                                .height((34f * hFrac).dp)
+                                                .height(barHeightDp)
                                                 .background(
-                                                    color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.85f),
+                                                    color = if (pt.steps > 0L) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.85f) else zeroTrackColor,
                                                     shape = RoundedCornerShape(4.dp)
                                                 )
                                         )
@@ -1925,7 +1990,8 @@ private fun StatsHealthDetailCard(
                                 }
 
                                 val maxSleep30 = trend30d.maxOf { it.sleepHours }.coerceAtLeast(8f)
-                                val maxSteps30 = trend30d.maxOf { it.steps }.coerceAtLeast(8000L)
+                                val maxSteps30 = trend30d.maxOf { it.steps }.coerceAtLeast(1L)
+                                val zeroTrackColor30 = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
                                 Text(stringResource(R.string.stats_s_293e0d), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Row(
                                     modifier = Modifier.fillMaxWidth().height(42.dp),
@@ -1933,13 +1999,17 @@ private fun StatsHealthDetailCard(
                                     verticalAlignment = Alignment.Bottom
                                 ) {
                                     trend30d.forEach { pt ->
-                                        val hFrac = if (pt.sleepHours > 0f) (pt.sleepHours / maxSleep30).coerceIn(0.08f, 1f) else 0.04f
+                                        val barHeightDp = if (pt.sleepHours > 0f) {
+                                            (38f * (pt.sleepHours / maxSleep30)).coerceIn(6f, 38f).dp
+                                        } else {
+                                            2.dp
+                                        }
                                         Box(
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .height((38f * hFrac).dp)
+                                                .height(barHeightDp)
                                                 .background(
-                                                    color = if (pt.sleepHours > 0f) MaterialTheme.colorScheme.primary.copy(alpha = 0.8f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+                                                    color = if (pt.sleepHours > 0f) MaterialTheme.colorScheme.primary.copy(alpha = 0.8f) else zeroTrackColor30,
                                                     shape = RoundedCornerShape(2.dp)
                                                 )
                                         )
@@ -1952,13 +2022,17 @@ private fun StatsHealthDetailCard(
                                     verticalAlignment = Alignment.Bottom
                                 ) {
                                     trend30d.forEach { pt ->
-                                        val hFrac = if (pt.steps > 0L) (pt.steps.toFloat() / maxSteps30.toFloat()).coerceIn(0.08f, 1f) else 0.04f
+                                        val barHeightDp = if (pt.steps > 0L) {
+                                            (38f * (pt.steps.toFloat() / maxSteps30.toFloat())).coerceIn(6f, 38f).dp
+                                        } else {
+                                            2.dp
+                                        }
                                         Box(
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .height((38f * hFrac).dp)
+                                                .height(barHeightDp)
                                                 .background(
-                                                    color = if (pt.steps > 0L) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.85f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+                                                    color = if (pt.steps > 0L) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.85f) else zeroTrackColor30,
                                                     shape = RoundedCornerShape(2.dp)
                                                 )
                                         )

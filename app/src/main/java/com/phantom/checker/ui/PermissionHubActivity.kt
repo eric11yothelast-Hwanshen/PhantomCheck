@@ -33,6 +33,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -473,6 +475,46 @@ private fun PermissionHubScreen(onBack: () -> Unit) {
                                     }
                                 )
                             }
+                            if (hcAvailability == HealthConnectBridge.SdkAvailability.AVAILABLE && hcPermStatus.anyGranted) {
+                                var showHealthSourcePicker by remember { mutableStateOf(false) }
+                                var healthSourceLabel by remember {
+                                    mutableStateOf(HealthConnectBridge.formatSourceDisplayName(ctx))
+                                }
+                                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { showHealthSourcePicker = true }
+                                        .padding(vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = stringResource(R.string.catalog_health_data_source_title),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.health_source_current_fmt, healthSourceLabel),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    TextButton(onClick = { showHealthSourcePicker = true }) {
+                                        Text(stringResource(R.string.health_source_change_btn))
+                                    }
+                                }
+                                if (showHealthSourcePicker) {
+                                    HealthDataSourcePickerDialog(
+                                        onDismiss = { showHealthSourcePicker = false },
+                                        onSelected = {
+                                            healthSourceLabel = HealthConnectBridge.formatSourceDisplayName(ctx)
+                                            showHealthSourcePicker = false
+                                        }
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -591,4 +633,139 @@ private fun PermissionRow(
             Button(onClick = onAction) { Text(actionLabel) }
         }
     }
+}
+
+/**
+ * #687 健康數據來源選擇器（供權限中心與洞察頁 StatsTab 共用）：
+ * 列舉近 30 日實際有寫入健康指標的 DataOrigin（含 on-device SPN 識別為「手機內建感測器」），
+ * 切換後立即更新 PhantomPrefs、發送設定變更事件並強制刷新 HealthSnapWidgetProvider。
+ */
+@Composable
+internal fun HealthDataSourcePickerDialog(
+    onDismiss: () -> Unit,
+    onSelected: (String) -> Unit
+) {
+    val ctx = LocalContext.current
+    val appCtx = ctx.applicationContext
+    val scope = rememberCoroutineScope()
+    var loading by remember { mutableStateOf(true) }
+    var sources by remember { mutableStateOf<List<HealthConnectBridge.HealthDataSourceOption>>(emptyList()) }
+    val currentKey = remember { PhantomPrefs.getHealthPreferredSource(appCtx) }
+
+    LaunchedEffect(Unit) {
+        loading = true
+        try {
+            sources = HealthConnectBridge.discoverDataSources(ctx)
+        } finally {
+            loading = false
+        }
+    }
+
+    val applySelection: (String, String) -> Unit = { key, label ->
+        PhantomPrefs.setHealthPreferredSource(appCtx, key, label)
+        com.phantom.checker.util.PhantomSettingsBus.notifyChanged()
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                com.phantom.checker.widget.HealthSnapWidgetProvider.refreshNow(appCtx, forceRefresh = true)
+            }
+        }
+        onSelected(key)
+    }
+
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.catalog_health_data_source_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.health_source_picker_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { applySelection(PhantomPrefs.HEALTH_SOURCE_AUTO, "") }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    androidx.compose.material3.RadioButton(
+                        selected = currentKey == PhantomPrefs.HEALTH_SOURCE_AUTO,
+                        onClick = { applySelection(PhantomPrefs.HEALTH_SOURCE_AUTO, "") }
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.health_source_auto_title),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = stringResource(R.string.health_source_auto_desc),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                if (loading) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        androidx.compose.material3.CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp
+                        )
+                        Text(
+                            text = stringResource(R.string.health_source_loading),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else if (sources.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.health_source_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    sources.forEach { opt ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { applySelection(opt.key, opt.label) }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            androidx.compose.material3.RadioButton(
+                                selected = currentKey == opt.key,
+                                onClick = { applySelection(opt.key, opt.label) }
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = opt.label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                if (!opt.isOnDevice && opt.key != opt.label) {
+                                    Text(
+                                        text = opt.key,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.common_close))
+            }
+        }
+    )
 }

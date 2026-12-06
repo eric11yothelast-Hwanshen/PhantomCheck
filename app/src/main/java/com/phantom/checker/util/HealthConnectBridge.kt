@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.OutcomeReceiver
+import android.os.ext.SdkExtensions
+import androidx.annotation.RequiresApi
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.aggregate.AggregateMetric
 import androidx.health.connect.client.permission.HealthPermission
@@ -12,17 +15,24 @@ import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
+import androidx.health.connect.client.records.metadata.DataOrigin
 import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
+import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
+import com.phantom.checker.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.Period
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * #381 / #419 Health Connect 生理數據整合橋接層（androidx.health.connect:connect-client:1.1.0）：
@@ -81,7 +91,14 @@ object HealthConnectBridge {
         val steps: Long,
         val avgHeartRateBpm: Long,
         val distanceMeters: Double = 0.0,
-        val caloriesKcal: Double = 0.0
+        val caloriesKcal: Double = 0.0,
+        val multiSourceWarning: Boolean = false
+    )
+
+    data class HealthDataSourceOption(
+        val key: String,
+        val label: String,
+        val isOnDevice: Boolean = false
     )
 
     data class MorningHealthSnapshot(
@@ -162,25 +179,184 @@ object HealthConnectBridge {
         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 
-    /** 本機聚合近 7 日健康數據（per-type 查詢：僅查詢已授權型別，未授權型別維持 0） */
+    /**
+     * #687 取得手機內建計步感測器之動態 SPN（Android 14+ 且 SDK Extension ≥ 22；絕不 hardcode SPN）。
+     * 舊版系統或無 GMS / 無 HealthConnectManager 機型誠實降級回傳 null。
+     */
+    suspend fun getCurrentDeviceDataSourcePackage(ctx: Context): String? = withContext(Dispatchers.IO) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return@withContext null
+        val extVersion = runCatching {
+            SdkExtensions.getExtensionVersion(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+        }.getOrDefault(0)
+        if (extVersion < 22) return@withContext null
+        try {
+            queryCurrentDeviceDataSourceApi34(ctx.applicationContext)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        } catch (_: LinkageError) {
+            null
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    private suspend fun queryCurrentDeviceDataSourceApi34(appCtx: Context): String? {
+        val manager = appCtx.getSystemService(android.health.connect.HealthConnectManager::class.java)
+            ?: return null
+        return suspendCancellableCoroutine { cont ->
+            try {
+                manager.getCurrentDeviceDataSource(
+                    appCtx.mainExecutor,
+                    object : OutcomeReceiver<android.health.connect.DeviceDataSource, android.health.connect.HealthConnectException> {
+                        override fun onResult(result: android.health.connect.DeviceDataSource) {
+                            if (cont.isActive) {
+                                cont.resume(result.deviceDataOrigin.packageName.takeIf { it.isNotBlank() })
+                            }
+                        }
+
+                        override fun onError(error: android.health.connect.HealthConnectException) {
+                            if (cont.isActive) cont.resume(null)
+                        }
+                    }
+                )
+            } catch (_: Exception) {
+                if (cont.isActive) cont.resume(null)
+            } catch (_: LinkageError) {
+                if (cont.isActive) cont.resume(null)
+            }
+        }
+    }
+
+    /** #687 依使用者偏好解析 Health Connect dataOriginFilter（空集合代表自動模式） */
+    suspend fun resolveDataOriginFilter(ctx: Context): Set<DataOrigin> = withContext(Dispatchers.IO) {
+        val appCtx = ctx.applicationContext
+        val preferred = PhantomPrefs.getHealthPreferredSource(appCtx).trim()
+        when (preferred) {
+            PhantomPrefs.HEALTH_SOURCE_AUTO -> emptySet()
+            PhantomPrefs.HEALTH_SOURCE_ON_DEVICE -> buildSet {
+                add(DataOrigin("android"))
+                getCurrentDeviceDataSourcePackage(appCtx)?.let { add(DataOrigin(it)) }
+            }
+            else -> setOf(DataOrigin(preferred))
+        }
+    }
+
+    /** #687 顯示目前選擇的健康數據來源名稱（供洞察頁總結卡／權限中心／health_query 報表共用） */
+    fun formatSourceDisplayName(ctx: Context): String {
+        val appCtx = ctx.applicationContext
+        val preferred = PhantomPrefs.getHealthPreferredSource(appCtx).trim()
+        return when (preferred) {
+            PhantomPrefs.HEALTH_SOURCE_AUTO -> ctx.getString(R.string.health_source_auto_short)
+            PhantomPrefs.HEALTH_SOURCE_ON_DEVICE -> ctx.getString(R.string.health_source_on_device)
+            else -> {
+                val savedLabel = PhantomPrefs.getHealthPreferredSourceLabel(appCtx).trim()
+                if (savedLabel.isNotEmpty()) savedLabel else resolvePackageLabel(appCtx, preferred)
+            }
+        }
+    }
+
+    private fun resolvePackageLabel(appCtx: Context, pkg: String): String {
+        return runCatching {
+            val pm = appCtx.packageManager
+            val ai = pm.getApplicationInfo(pkg, 0)
+            pm.getApplicationLabel(ai).toString().takeIf { it.isNotBlank() } ?: pkg
+        }.getOrDefault(pkg)
+    }
+
+    /**
+     * #687 探索近 30 日實際有寫入健康指標的 DataOrigin 清單（僅在使用者開啟「健康數據來源」選擇器時呼叫，不佔常規對話 IPC）。
+     */
+    suspend fun discoverDataSources(ctx: Context): List<HealthDataSourceOption> = withContext(Dispatchers.IO) {
+        val appCtx = ctx.applicationContext
+        val client = getClientSafely(appCtx) ?: return@withContext emptyList()
+        val perm = getPermissionStatus(appCtx)
+        if (!perm.anyGranted) return@withContext emptyList()
+
+        val now = Instant.now()
+        val since30d = now.minusSeconds(30L * 24L * 60L * 60L)
+        val range = TimeRangeFilter.between(since30d, now)
+        val discoveredPkgs = LinkedHashSet<String>()
+
+        suspend fun <T : androidx.health.connect.client.records.Record> sampleType(clazz: kotlin.reflect.KClass<T>) {
+            try {
+                val resp = client.readRecords(
+                    ReadRecordsRequest(
+                        recordType = clazz,
+                        timeRangeFilter = range,
+                        pageSize = 50
+                    )
+                )
+                resp.records.forEach { rec ->
+                    val pkg = rec.metadata.dataOrigin.packageName
+                    if (pkg.isNotBlank()) discoveredPkgs.add(pkg)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
+
+        if (perm.steps) sampleType(StepsRecord::class)
+        if (perm.sleep) sampleType(SleepSessionRecord::class)
+        if (perm.heartRate) sampleType(HeartRateRecord::class)
+        if (perm.distance) sampleType(DistanceRecord::class)
+        if (perm.calories) sampleType(TotalCaloriesBurnedRecord::class)
+
+        val currentDeviceSpn = getCurrentDeviceDataSourcePackage(appCtx)
+        val hasOnDevice = discoveredPkgs.any { it == "android" || (currentDeviceSpn != null && it == currentDeviceSpn) }
+        val options = mutableListOf<HealthDataSourceOption>()
+        if (hasOnDevice) {
+            options.add(
+                HealthDataSourceOption(
+                    key = PhantomPrefs.HEALTH_SOURCE_ON_DEVICE,
+                    label = ctx.getString(R.string.health_source_on_device),
+                    isOnDevice = true
+                )
+            )
+        }
+        discoveredPkgs
+            .filterNot { it == "android" || (currentDeviceSpn != null && it == currentDeviceSpn) }
+            .forEach { pkg ->
+                options.add(
+                    HealthDataSourceOption(
+                        key = pkg,
+                        label = resolvePackageLabel(appCtx, pkg),
+                        isOnDevice = false
+                    )
+                )
+            }
+        options.sortedWith(compareBy<HealthDataSourceOption> { it.isOnDevice }.thenBy { it.label.lowercase(Locale.getDefault()) })
+    }
+
+    /** 本機聚合近 7 日健康數據（per-type 查詢：僅查詢已授權型別，未授權型別維持 0；自動套用偏好來源過濾） */
     suspend fun readLast7DaysTrend(
         ctx: Context,
-        precheckedPerm: HealthPermissionStatus? = null
-    ): List<DailyHealthPoint> = readRecentDaysTrend(ctx, days = 7, precheckedPerm = precheckedPerm)
+        precheckedPerm: HealthPermissionStatus? = null,
+        dataOriginFilter: Set<DataOrigin>? = null
+    ): List<DailyHealthPoint> = readRecentDaysTrend(
+        ctx = ctx,
+        days = 7,
+        precheckedPerm = precheckedPerm,
+        dataOriginFilter = dataOriginFilter
+    )
 
     /**
      * 本機聚合近 N 日健康數據（支援 1..30 日）：
      * 以 aggregateGroupByPeriod(Period.ofDays(1)) 一次聚合全部已授權指標（日間 4 指標 1 次 IPC + 跨午夜睡眠 1 次 IPC），
      * 連同權限查詢整次對話總 IPC ≤ 3（遠低於舊版 30 天 150 次 IPC）。
+     * #687：支援 dataOriginFilter（未顯式傳入時自動讀取 PhantomPrefs 偏好來源，確保所有入口單一資料路徑）。
      */
     suspend fun readRecentDaysTrend(
         ctx: Context,
         days: Int = 7,
-        precheckedPerm: HealthPermissionStatus? = null
+        precheckedPerm: HealthPermissionStatus? = null,
+        dataOriginFilter: Set<DataOrigin>? = null
     ): List<DailyHealthPoint> = withContext(Dispatchers.IO) {
         val client = getClientSafely(ctx) ?: return@withContext emptyList()
         val perm = precheckedPerm ?: getPermissionStatus(ctx)
         if (!perm.anyGranted) return@withContext emptyList()
+        val effectiveFilter = dataOriginFilter ?: resolveDataOriginFilter(ctx)
 
         val clampedDays = days.coerceIn(1, 30)
         val zone = ZoneId.systemDefault()
@@ -193,6 +369,7 @@ object HealthConnectBridge {
         val distByDate = HashMap<LocalDate, Double>()
         val calByDate = HashMap<LocalDate, Double>()
         val sleepByDate = HashMap<LocalDate, Float>()
+        val multiSourceByDate = HashMap<LocalDate, Boolean>()
 
         // 1. 一次 aggregateGroupByPeriod(Period.ofDays(1)) 聚合步數／心率／距離／熱量（1 次 IPC）
         val dailyMetrics = buildSet<AggregateMetric<*>> {
@@ -210,7 +387,8 @@ object HealthConnectBridge {
                             firstDay.atStartOfDay(),
                             today.plusDays(1).atStartOfDay()
                         ),
-                        timeRangeSlicer = Period.ofDays(1)
+                        timeRangeSlicer = Period.ofDays(1),
+                        dataOriginFilter = effectiveFilter
                     )
                 )
                 for (bucket in dailyBuckets) {
@@ -226,6 +404,9 @@ object HealthConnectBridge {
                     }
                     if (perm.calories) {
                         bucket.result[TotalCaloriesBurnedRecord.ENERGY_TOTAL]?.inKilocalories?.let { calByDate[bucketDate] = it }
+                    }
+                    if (effectiveFilter.isEmpty() && bucket.result.dataOrigins.size > 1) {
+                        multiSourceByDate[bucketDate] = true
                     }
                 }
             } catch (e: CancellationException) {
@@ -244,7 +425,8 @@ object HealthConnectBridge {
                             firstDay.minusDays(1).atTime(LocalTime.of(18, 0)),
                             today.atTime(LocalTime.of(18, 0))
                         ),
-                        timeRangeSlicer = Period.ofDays(1)
+                        timeRangeSlicer = Period.ofDays(1),
+                        dataOriginFilter = effectiveFilter
                     )
                 )
                 for (bucket in sleepBuckets) {
@@ -270,7 +452,8 @@ object HealthConnectBridge {
                     steps = stepsByDate[day] ?: 0L,
                     avgHeartRateBpm = hrByDate[day] ?: 0L,
                     distanceMeters = distByDate[day] ?: 0.0,
-                    caloriesKcal = calByDate[day] ?: 0.0
+                    caloriesKcal = calByDate[day] ?: 0.0,
+                    multiSourceWarning = multiSourceByDate[day] == true
                 )
             )
         }
@@ -287,7 +470,7 @@ object HealthConnectBridge {
         }
     }
 
-    /** #419 零 token 純本機 health_query 確定性回覆卡（含每日明細小表與未授權型別提示） */
+    /** #419 / #687 零 token 純本機 health_query 確定性回覆卡（含來源模式、每日明細小表、多來源提示與未授權型別提示） */
     suspend fun buildHealthQueryReport(ctx: Context, days: Int = 7): String = withContext(Dispatchers.IO) {
         val clampedDays = days.coerceIn(1, 30)
         when (checkAvailability(ctx)) {
@@ -305,6 +488,9 @@ object HealthConnectBridge {
         val hasAnyData = trend.any {
             it.sleepHours > 0f || it.steps > 0L || it.avgHeartRateBpm > 0L || it.distanceMeters > 0.0 || it.caloriesKcal > 0.0
         }
+        val isAutoMode = PhantomPrefs.getHealthPreferredSource(ctx).isBlank()
+        val sourceLabel = formatSourceDisplayName(ctx)
+        val hasMultiSource = isAutoMode && trend.any { it.multiSourceWarning }
         val missingTypes = buildList {
             if (!perm.sleep) add("睡眠")
             if (!perm.steps) add("步數")
@@ -314,6 +500,7 @@ object HealthConnectBridge {
         }
         buildString {
             appendLine("❤️ **Health Connect 近 $clampedDays 日健康明細（本機聚合，零額度）**")
+            appendLine("來源：$sourceLabel")
             if (!hasAnyData) {
                 appendLine("近 $clampedDays 日查無已同步的健康紀錄。")
             } else {
@@ -328,6 +515,10 @@ object HealthConnectBridge {
                     val calStr = if (!perm.calories) "—" else if (pt.caloriesKcal > 0.0) "${pt.caloriesKcal.toLong()} kcal" else "—"
                     appendLine("| ${pt.dayLabel} | $sleepStr | $stepsStr | $hrStr | $distStr | $calStr |")
                 }
+            }
+            if (hasMultiSource) {
+                appendLine()
+                appendLine("ℹ️ 偵測到多個健康來源：自動模式下熱量與心率可能為多來源相加，建議至「權限中心 → 健康數據來源」指定單一偏好來源。")
             }
             if (missingTypes.isNotEmpty()) {
                 appendLine()
