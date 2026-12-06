@@ -1151,62 +1151,157 @@ internal fun NotesTab(
         val notesSettingsVersion by PhantomSettingsBus.version.collectAsState()
         val noteLayout = remember(notesSettingsVersion) { PhantomPrefs.getNoteCardLayoutMode(ctx) }
         val todoSectionCollapsed = remember { mutableStateOf(PhantomPrefs.isNotesTodoCollapsed(ctx)) }
+        // #697 行事曆收合狀態提升至搜尋列，展開內容仍於原位置下方呈現
+        var calendarExpanded by remember { mutableStateOf(false) }
+        val calendarHasPerm = remember(notesSettingsVersion) {
+            com.phantom.checker.util.CalendarBridge.hasReadPermission(appCtx)
+        }
+        val calendarSelectedIds = remember(notesSettingsVersion) {
+            PhantomPrefs.getSelectedCalendarIds(appCtx)
+        }
+        val calendarIsReady = calendarHasPerm && calendarSelectedIds.isNotEmpty()
+        val useTopBarFlowRow = maxWidth < 360.dp || LocalDensity.current.fontScale >= 1.3f
 
-        Column(modifier = Modifier.fillMaxSize()) {
-            // 0. 搜尋膠囊列（待辦與記事共用入口）
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+        val calendarEntryPill: @Composable () -> Unit = {
+            val calPillShape = remember { RoundedCornerShape(18.dp) }
+            val calStatusDesc = if (calendarIsReady) {
+                stringResource(R.string.notes_s_3366b0, calendarSelectedIds.size)
+            } else {
+                stringResource(R.string.notes_s_5c7b7b)
+            }
+            val calActionDesc = if (calendarExpanded) {
+                stringResource(R.string.notes_s_84a18c)
+            } else {
+                stringResource(R.string.notes_s_d46f99)
+            }
+            Box(
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { calendarExpanded = !calendarExpanded }
+                    )
+                    .semantics { contentDescription = "$calStatusDesc · $calActionDesc" },
+                contentAlignment = Alignment.Center
             ) {
-                PhantomSearchBarPill(
-                    glassState = glassState,
-                    query = notesSearchQuery,
-                    placeholder = stringResource(R.string.notes_s_93d32e),
-                    onClick = { showNotesSearch = true }
-                )
-                Spacer(modifier = Modifier.weight(1f))
-                Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                    IconButton(
-                        onClick = { showMemoRulesPanel = !showMemoRulesPanel },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .onGloballyPositioned { coords ->
-                                onReportBounds(OnboardingTargets.MEMO_RULES_AREA, coords.boundsInRoot())
-                            }
-                    ) {
-                        Icon(
-                            imageVector = TuneIcon,
-                            contentDescription = stringResource(R.string.notes_s_d62f26),
-                            tint = if (showMemoRulesPanel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                Row(
+                    modifier = Modifier
+                        .pressableScale(0.96f, calPillShape)
+                        .heightIn(min = 36.dp)
+                        .phantomGlassSurface(
+                            state = glassState,
+                            fallbackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
+                            cornerRadius = 18.dp
                         )
-                    }
-                    if (memoRules.isNotEmpty()) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(top = 4.dp, end = 4.dp)
-                        ) {
-                            Text(
-                                text = if (memoRules.size > 99) "99+" else "${memoRules.size}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                            )
+                        .clip(calPillShape)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = if (calendarIsReady) "📅 ${calendarSelectedIds.size}" else "📅 0",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    PhantomChevron(
+                        expanded = calendarExpanded,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        val memoRulesButton: @Composable () -> Unit = {
+            Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                IconButton(
+                    onClick = { showMemoRulesPanel = !showMemoRulesPanel },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .onGloballyPositioned { coords ->
+                            onReportBounds(OnboardingTargets.MEMO_RULES_AREA, coords.boundsInRoot())
                         }
+                ) {
+                    Icon(
+                        imageVector = TuneIcon,
+                        contentDescription = stringResource(R.string.notes_s_d62f26),
+                        tint = if (showMemoRulesPanel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (memoRules.isNotEmpty()) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 4.dp, end = 4.dp)
+                    ) {
+                        Text(
+                            text = if (memoRules.size > 99) "99+" else "${memoRules.size}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                        )
                     }
                 }
             }
+        }
 
-            Spacer(Modifier.height(10.dp))
+        Column(modifier = Modifier.fillMaxSize()) {
+            // 0. 搜尋膠囊列（待辦與記事共用入口；#697 中間空位放置行事曆緊湊入口，窄幅/大字體退回 FlowRow）
+            if (useTopBarFlowRow) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically
+                ) {
+                    PhantomSearchBarPill(
+                        glassState = glassState,
+                        query = notesSearchQuery,
+                        placeholder = stringResource(R.string.notes_s_93d32e),
+                        onClick = { showNotesSearch = true }
+                    )
+                    calendarEntryPill()
+                    memoRulesButton()
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PhantomSearchBarPill(
+                        glassState = glassState,
+                        query = notesSearchQuery,
+                        placeholder = stringResource(R.string.notes_s_93d32e),
+                        onClick = { showNotesSearch = true },
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        calendarEntryPill()
+                    }
+                    memoRulesButton()
+                }
+            }
 
-            // #373 本機行事曆區（日／週／月檢視；零勾選時顯示導引卡直達設定，絕不靜默空白）
-            LocalCalendarSectionCard(
-                glassState = glassState,
-                settingsVersion = notesSettingsVersion
-            )
+            // #373/#697 本機行事曆區：收合且已就緒時僅佔搜尋列一行；展開或零勾選導引時於原位置下方呈現
+            if (!calendarIsReady || calendarExpanded) {
+                Spacer(Modifier.height(10.dp))
+                LocalCalendarSectionCard(
+                    glassState = glassState,
+                    settingsVersion = notesSettingsVersion,
+                    expanded = calendarExpanded,
+                    onExpandedChange = { calendarExpanded = it }
+                )
+            }
 
             Spacer(Modifier.height(10.dp))
 
@@ -2662,12 +2757,13 @@ private enum class CalendarRangeMode(@StringRes val labelRes: Int, val days: Lon
 @Composable
 private fun LocalCalendarSectionCard(
     glassState: HazeState,
-    settingsVersion: Long
+    settingsVersion: Long,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit
 ) {
     val resCtx = LocalContext.current
     val ctx = LocalContext.current
     val appCtx = ctx.applicationContext
-    var expanded by remember { mutableStateOf(false) }
     var rangeMode by remember { mutableStateOf(CalendarRangeMode.WEEK) }
     var events by remember { mutableStateOf<List<com.phantom.checker.util.CalendarBridge.CalendarEventInstance>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
@@ -2702,7 +2798,7 @@ private fun LocalCalendarSectionCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { expanded = !expanded },
+                    .clickable { onExpandedChange(!expanded) },
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
