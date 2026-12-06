@@ -3137,6 +3137,74 @@ private const val KEY_EXPANDED_SUBCARDS = "settings_expanded_subcards"
     fun getHealthPreferredSourceLabel(ctx: Context): String =
         prefs(ctx).getString("health_preferred_data_origin_label", "").orEmpty()
 
+    /** #689 追問建議 chips 開關（零 token 本地生成，預設開啟） */
+    fun isChatFollowUpChipsEnabled(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("chat_follow_up_chips_enabled", true)
+
+    fun setChatFollowUpChipsEnabled(ctx: Context, enabled: Boolean) {
+        prefs(ctx).edit().putBoolean("chat_follow_up_chips_enabled", enabled).apply()
+    }
+
+    /** #689 標記已重新生成取代的舊 AI 回覆 ID（上限保留 200 筆，不動 Room schema） */
+    fun markAssistantMessageSuperseded(ctx: Context, msgId: Long) {
+        if (msgId <= 0L) return
+        val existing = getSupersededAssistantMessageIds(ctx).toMutableList()
+        existing.remove(msgId)
+        existing.add(msgId)
+        val trimmed = if (existing.size > 200) existing.takeLast(200) else existing
+        prefs(ctx).edit().putString("chat_superseded_msg_ids", trimmed.joinToString(",")).apply()
+    }
+
+    fun getSupersededAssistantMessageIds(ctx: Context): Set<Long> {
+        val raw = prefs(ctx).getString("chat_superseded_msg_ids", "").orEmpty()
+        if (raw.isBlank()) return emptySet()
+        return raw.split(',').mapNotNull { it.trim().toLongOrNull() }.toSet()
+    }
+
+    /** #689 記錄主動聊天室中排程任務結果訊息與 actionId 的關聯（上限保留 100 筆） */
+    fun recordScheduledActionMessageLink(ctx: Context, msgId: Long, actionId: Long) {
+        if (msgId <= 0L || actionId <= 0L) return
+        val p = prefs(ctx)
+        val entries = p.getString("scheduled_msg_action_links", "").orEmpty()
+            .split(';')
+            .mapNotNull { pair ->
+                val parts = pair.split(':')
+                val m = parts.getOrNull(0)?.toLongOrNull()
+                val a = parts.getOrNull(1)?.toLongOrNull()
+                if (m != null && a != null) m to a else null
+            }
+            .filterNot { it.first == msgId }
+            .toMutableList()
+        entries.add(msgId to actionId)
+        val trimmed = if (entries.size > 100) entries.takeLast(100) else entries
+        p.edit().putString("scheduled_msg_action_links", trimmed.joinToString(";") { "${it.first}:${it.second}" }).apply()
+    }
+
+    fun getScheduledActionIdForMessage(ctx: Context, msgId: Long): Long? {
+        if (msgId <= 0L) return null
+        val raw = prefs(ctx).getString("scheduled_msg_action_links", "").orEmpty()
+        if (raw.isBlank()) return null
+        val prefix = "$msgId:"
+        return raw.split(';').firstOrNull { it.startsWith(prefix) }
+            ?.removePrefix(prefix)
+            ?.toLongOrNull()
+    }
+
+    /** #689 常用指令點擊次數記錄（供個人化排序） */
+    fun recordQuickPromptUsage(ctx: Context, promptKey: String) {
+        val clean = promptKey.trim().take(64)
+        if (clean.isEmpty()) return
+        val key = "quick_prompt_hits_${clean.hashCode()}"
+        val p = prefs(ctx)
+        p.edit().putInt(key, p.getInt(key, 0) + 1).apply()
+    }
+
+    fun getQuickPromptUsageCount(ctx: Context, promptKey: String): Int {
+        val clean = promptKey.trim().take(64)
+        if (clean.isEmpty()) return 0
+        return prefs(ctx).getInt("quick_prompt_hits_${clean.hashCode()}", 0)
+    }
+
     private val healthRuleHistoryLock = Any()
     private var healthRuleHistoryPrefsRef: SharedPreferences? = null
     private var cachedHealthRuleHistory: MutableList<Pair<String, Long>>? = null

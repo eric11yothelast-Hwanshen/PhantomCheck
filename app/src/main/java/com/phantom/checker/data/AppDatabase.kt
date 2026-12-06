@@ -1111,6 +1111,10 @@ interface ChatDao {
     @Query("SELECT * FROM chat_messages WHERE sessionId = :sessionId ORDER BY createdAt ASC, id ASC")
     suspend fun messagesForSession(sessionId: Long): List<ChatMessageEntity>
 
+    /** #689 會話抽屜本機關鍵字搜尋（零 AI，SQLite LIKE） */
+    @Query("SELECT * FROM chat_messages WHERE content LIKE '%' || :query || '%' ORDER BY createdAt DESC, id DESC LIMIT :limit")
+    suspend fun searchMessages(query: String, limit: Int = 40): List<ChatMessageEntity>
+
     /** R1 (#545) / R5: 取得指定對話最新 N 則訊息（由新到舊，避免 ProactiveEngine 全量載入） */
     @Query("SELECT * FROM chat_messages WHERE sessionId = :sessionId ORDER BY createdAt DESC, id DESC LIMIT :limit")
     suspend fun recentMessagesForSession(sessionId: Long, limit: Int): List<ChatMessageEntity>

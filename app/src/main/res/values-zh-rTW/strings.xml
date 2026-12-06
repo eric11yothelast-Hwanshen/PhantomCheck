@@ -3503,4 +3503,34 @@
     <string name="batch_todos_completed_toast">已將 %1$d 筆待辦標記為完成</string>
     <string name="batch_todos_reopened_toast">已將 %1$d 筆待辦取消完成</string>
     <string name="batch_todos_postponed_toast">已將 %1$d 筆待辦延後一天</string>
+    <!-- #689 AI 助手體驗優化與實用功能擴充 -->
+    <string name="catalog_chat_follow_up_chips_enabled_title">AI 追問建議按鈕</string>
+    <string name="catalog_chat_follow_up_chips_enabled_desc">每則 AI 回覆後顯示 2–3 個零額度本機追問建議</string>
+    <string name="catalog_chat_follow_up_chips_enabled_aliases">追問建議 建議按鈕 chips 快速續問 AI 助手 對話建議</string>
+    <string name="chat_reply_superseded_badge">已取代</string>
+    <string name="chat_action_copy">複製</string>
+    <string name="chat_action_regenerate">重新生成</string>
+    <string name="chat_action_quote_followup">引用續問</string>
+    <string name="chat_quote_added_toast">已將 AI 回覆加入引用列</string>
+    <string name="chat_action_rerun_scheduled">立即重跑</string>
+    <string name="chat_action_rerun_queued">已排入立即執行該排程任務</string>
+    <string name="chat_followup_todo_schedule">幫我安排這些待辦的執行時段</string>
+    <string name="chat_followup_todo_priority">依優先順序幫我排序</string>
+    <string name="chat_followup_calendar_free">看看我今天還有哪些空檔</string>
+    <string name="chat_followup_calendar_prep">列出這場行程前的準備清單</string>
+    <string name="chat_followup_risk_verify">我可以怎麼安全查證這件事？</string>
+    <string name="chat_followup_risk_reply">幫我擬一則謹慎的回覆</string>
+    <string name="chat_followup_health_trend">對照我近 7 日的健康趨勢</string>
+    <string name="chat_followup_health_habit">給我一個今天就能做的小調整</string>
+    <string name="chat_followup_tldr">用 3 個重點幫我精簡摘要</string>
+    <string name="chat_followup_action_steps">列出具體的下一步行動</string>
+    <string name="chat_followup_save_note">幫我整理成簡短記事</string>
+    <string name="chat_followup_more_detail">可以再詳細說明嗎？</string>
+    <string name="chat_drawer_search_placeholder">搜尋歷史對話關鍵字…</string>
+    <string name="chat_drawer_search_empty">找不到相符的對話紀錄</string>
+    <string name="chat_export_markdown_btn">匯出 MD</string>
+    <string name="chat_export_markdown_title">匯出對話為 Markdown</string>
+    <string name="chat_export_default_title">PhantomCheck 對話紀錄</string>
+    <string name="chat_export_role_user">我</string>
+    <string name="chat_export_failed_toast">無法分享對話內容</string>
 </resources>

@@ -590,6 +590,8 @@ object ScheduledActionEngine {
         )
         if (deliveredMsgId == null) {
             Log.w(TAG, "deliverProactiveMessage returned null for action=${action.id}, milestone=$milestoneKey")
+        } else {
+            PhantomPrefs.recordScheduledActionMessageLink(appCtx, deliveredMsgId, action.id)
         }
 
         val isRecurring = action.cadence != ScheduledActionEntity.CADENCE_ONCE

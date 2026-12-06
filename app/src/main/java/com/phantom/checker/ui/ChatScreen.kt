@@ -311,6 +311,27 @@ fun ChatAssistantTab(
     val activeScheduledCount = remember(scheduledActionsList) {
         scheduledActionsList.count { it.isEnabled }
     }
+    // #689 AI 助手優化狀態（追問 chips 開關、已取代回覆 ID、會話抽屜搜尋、常用指令排序刷新）
+    val followUpChipsEnabled = remember(settingsVersion) {
+        PhantomPrefs.isChatFollowUpChipsEnabled(appCtx)
+    }
+    var supersededMsgIds by remember {
+        mutableStateOf(PhantomPrefs.getSupersededAssistantMessageIds(appCtx))
+    }
+    var drawerSearchQuery by remember { mutableStateOf("") }
+    var drawerSearchResults by remember { mutableStateOf<List<ChatMessageEntity>>(emptyList()) }
+    var quickPromptUsageVersion by remember { mutableStateOf(0) }
+    LaunchedEffect(drawerSearchQuery, showSessionDrawer) {
+        val q = drawerSearchQuery.trim()
+        if (!showSessionDrawer || q.isEmpty()) {
+            drawerSearchResults = emptyList()
+        } else {
+            drawerSearchResults = withContext(Dispatchers.IO) {
+                runCatching { AppDatabaseHolder.db(appCtx).chatDao().searchMessages(q, 40) }
+                    .getOrDefault(emptyList())
+            }
+        }
+    }
     LaunchedEffect(initialQuotes) {
         if (initialQuotes.isNotEmpty()) {
             pendingQuotes = initialQuotes
@@ -3527,6 +3548,68 @@ fun ChatAssistantTab(
                                             }
                                         }
                                     }
+                                    val scheduledActionIdForMsg = remember(msg.id, msg.content, isViewingProactiveRoom, scheduledActionsList) {
+                                        if (isViewingProactiveRoom) {
+                                            com.phantom.checker.ui.chat.ChatAssistantEnhancements.resolveScheduledActionIdForMessage(
+                                                appCtx,
+                                                msg,
+                                                scheduledActionsList
+                                            )
+                                        } else {
+                                            null
+                                        }
+                                    }
+                                    val lastUserPromptForRegen = remember(messages, isViewingProactiveRoom) {
+                                        if (!isViewingProactiveRoom) {
+                                            messages.lastOrNull { it.role == ChatMessageEntity.ROLE_USER }?.content
+                                        } else {
+                                            null
+                                        }
+                                    }
+                                    com.phantom.checker.ui.chat.ChatReplyActionRow(
+                                        isSuperseded = msg.id in supersededMsgIds,
+                                        canRegenerate = !isViewingProactiveRoom && !isSending && !lastUserPromptForRegen.isNullOrBlank(),
+                                        scheduledActionId = scheduledActionIdForMsg,
+                                        onCopy = {
+                                            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                            cm.setPrimaryClip(
+                                                ClipData.newPlainText("assistant_reply", stripMarkdown(msg.content))
+                                            )
+                                            onShowMessage(resCtx.getString(R.string.chat_s_ee4465))
+                                        },
+                                        onRegenerate = {
+                                            val targetPrompt = lastUserPromptForRegen?.let { AiClient.sanitizeForPrompt(it) }
+                                            if (!targetPrompt.isNullOrBlank() && !isSending) {
+                                                if (msg.id > 0L) {
+                                                    PhantomPrefs.markAssistantMessageSuperseded(appCtx, msg.id)
+                                                    supersededMsgIds = supersededMsgIds + msg.id
+                                                }
+                                                sendQuery(targetPrompt, isRetry = true)
+                                            }
+                                        },
+                                        onQuoteFollowUp = {
+                                            val quoteItem = com.phantom.checker.ui.chat.ChatAssistantEnhancements.buildAssistantQuoteItem(
+                                                ctx = appCtx,
+                                                msg = msg,
+                                                assistantName = assistantDisplayName
+                                            )
+                                            if (pendingQuotes.none { it.messageId == quoteItem.messageId } &&
+                                                pendingQuotes.size < com.phantom.checker.shared.QuotePromptTemplate.MAX_QUOTES
+                                            ) {
+                                                pendingQuotes = pendingQuotes + quoteItem
+                                            }
+                                            if (isViewingProactiveRoom) {
+                                                isViewingProactiveRoom = false
+                                                currentSessionId = previousNormalSessionId
+                                                previousNormalSessionId?.let { sid -> scope.launch { loadMessages(sid) } }
+                                            }
+                                            onShowMessage(resCtx.getString(R.string.chat_quote_added_toast))
+                                        },
+                                        onRerunScheduled = { actionId ->
+                                            com.phantom.checker.service.ScheduledActionEngine.enqueueExecution(appCtx, actionId)
+                                            onShowMessage(resCtx.getString(R.string.chat_action_rerun_queued))
+                                        }
+                                    )
                                     val isProactiveMsg = msg.id > 0L && (
                                         isBriefingMsg ||
                                             msg.content.startsWith("**🔔 ") ||
@@ -6034,6 +6117,27 @@ fun ChatAssistantTab(
             }
         }
 
+        // #689 B：零 token 本地追問建議 chips（2–3 則，可於設定關閉）
+        val lastMsgForFollowUp = messages.lastOrNull()
+        if (!isViewingProactiveRoom && !isSending && followUpChipsEnabled &&
+            lastMsgForFollowUp != null && lastMsgForFollowUp.role == ChatMessageEntity.ROLE_ASSISTANT
+        ) {
+            val lastUserText = remember(messages) {
+                messages.lastOrNull { it.role == ChatMessageEntity.ROLE_USER }?.content.orEmpty()
+            }
+            val followUpChips = remember(lastMsgForFollowUp.id, lastMsgForFollowUp.content, lastUserText) {
+                com.phantom.checker.ui.chat.ChatAssistantEnhancements.generateLocalFollowUpChips(
+                    ctx = resCtx,
+                    lastAssistantContent = lastMsgForFollowUp.content,
+                    lastUserContent = lastUserText
+                )
+            }
+            com.phantom.checker.ui.chat.ChatFollowUpChipsRow(
+                chips = followUpChips,
+                onChipClick = { chipPrompt -> sendQuery(AiClient.sanitizeForPrompt(chipPrompt)) }
+            )
+        }
+
         // #608 引用 chips（訊息 id＋短摘要，可單獨移除）
         if (pendingQuotes.isNotEmpty()) {
             Spacer(Modifier.height(6.dp))
@@ -6235,6 +6339,22 @@ fun ChatAssistantTab(
                                 fontWeight = FontWeight.Bold
                             )
                             Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (messages.isNotEmpty()) {
+                                    TextButton(onClick = {
+                                        val title = sessions.firstOrNull { it.id == currentSessionId }?.title.orEmpty()
+                                        val ok = com.phantom.checker.ui.chat.ChatAssistantEnhancements.shareConversationMarkdown(
+                                            ctx = ctx,
+                                            sessionTitle = title,
+                                            messages = messages,
+                                            assistantName = assistantName
+                                        )
+                                        if (!ok) {
+                                            onShowMessage(resCtx.getString(R.string.chat_export_failed_toast))
+                                        }
+                                    }) {
+                                        Text(stringResource(R.string.chat_export_markdown_btn))
+                                    }
+                                }
                                 if (sessions.isNotEmpty()) {
                                     TextButton(onClick = {
                                         if (isSending) {
@@ -6257,7 +6377,48 @@ fun ChatAssistantTab(
                                 }
                             }
                         }
-                        if (sessions.isEmpty()) {
+                        com.phantom.checker.ui.chat.SessionDrawerSearchField(
+                            query = drawerSearchQuery,
+                            onQueryChange = { drawerSearchQuery = it }
+                        )
+                        if (drawerSearchQuery.isNotBlank()) {
+                            if (drawerSearchResults.isEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.chat_drawer_search_empty),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(vertical = 12.dp)
+                                )
+                            } else {
+                                val sessionTitleMap = remember(sessions) { sessions.associate { it.id to it.title } }
+                                LazyColumn(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    items(drawerSearchResults, key = { "sr_${it.id}" }) { hit ->
+                                        val sTitle = sessionTitleMap[hit.sessionId] ?: stringResource(R.string.chat_s_4e6af9)
+                                        val timeStr = remember(hit.createdAt, settingsVersion) {
+                                            PhantomPrefs.formatMessageTime(appCtx, hit.createdAt, includeDate = true)
+                                        }
+                                        com.phantom.checker.ui.chat.SessionSearchResultRow(
+                                            sessionTitle = sTitle,
+                                            snippet = stripMarkdown(hit.content).replace("\n", " ").take(90),
+                                            timeText = timeStr,
+                                            onClick = {
+                                                currentSessionId = hit.sessionId
+                                                isViewingProactiveRoom = sTitle == com.phantom.checker.service.ProactiveEngine.PROACTIVE_SESSION_TITLE
+                                                lastError = null
+                                                drawerSearchQuery = ""
+                                                showSessionDrawer = false
+                                                scope.launch { loadMessages(hit.sessionId) }
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        } else if (sessions.isEmpty()) {
                             Text(
                                 text = stringResource(R.string.chat_s_09c780),
                                 style = MaterialTheme.typography.bodySmall,
@@ -6351,7 +6512,13 @@ fun ChatAssistantTab(
                         )
                     } else {
                         val defaultMode = PhantomPrefs.getQuickCommandDefaultMode(appCtx)
-                        quickCommands.forEach { cmd ->
+                        val sortedQuickCommands = remember(quickCommands, quickPromptUsageVersion) {
+                            com.phantom.checker.ui.chat.ChatAssistantEnhancements.sortQuickPromptsByUsage(
+                                appCtx,
+                                quickCommands
+                            ) { it.id }
+                        }
+                        sortedQuickCommands.forEach { cmd ->
                             val resolvedMode = PhantomPrefs.resolveQuickCommandMode(cmd.mode, defaultMode)
                             val isDirect = resolvedMode == PhantomPrefs.QuickChatCommand.MODE_DIRECT
                             val isFollow = cmd.mode == PhantomPrefs.QuickChatCommand.MODE_FOLLOW
@@ -6369,6 +6536,8 @@ fun ChatAssistantTab(
                                     .fillMaxWidth()
                                     .heightIn(min = 48.dp)
                                     .clickable {
+                                        PhantomPrefs.recordQuickPromptUsage(appCtx, cmd.id)
+                                        quickPromptUsageVersion++
                                         showQuickCommandsDialog = false
                                         if (isDirect) {
                                             sendQuery(cmd.prompt)

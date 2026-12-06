@@ -3503,4 +3503,34 @@
     <string name="batch_todos_completed_toast">Marked %1$d todos done</string>
     <string name="batch_todos_reopened_toast">Reopened %1$d todos</string>
     <string name="batch_todos_postponed_toast">Postponed %1$d todos by 1 day</string>
+    <!-- #689 AI Assistant Enhancements -->
+    <string name="catalog_chat_follow_up_chips_enabled_title">Follow-up suggestion chips</string>
+    <string name="catalog_chat_follow_up_chips_enabled_desc">Show 2–3 zero-token local follow-up suggestions after each AI reply</string>
+    <string name="catalog_chat_follow_up_chips_enabled_aliases">follow up suggestions chips chat quick reply ai assistant</string>
+    <string name="chat_reply_superseded_badge">Superseded</string>
+    <string name="chat_action_copy">Copy</string>
+    <string name="chat_action_regenerate">Regenerate</string>
+    <string name="chat_action_quote_followup">Quote</string>
+    <string name="chat_quote_added_toast">Added AI reply to quote bar</string>
+    <string name="chat_action_rerun_scheduled">Rerun now</string>
+    <string name="chat_action_rerun_queued">Scheduled action queued to run now</string>
+    <string name="chat_followup_todo_schedule">Suggest a time slot for these todos</string>
+    <string name="chat_followup_todo_priority">Rank these by priority</string>
+    <string name="chat_followup_calendar_free">Check my free slots today</string>
+    <string name="chat_followup_calendar_prep">List prep steps before the event</string>
+    <string name="chat_followup_risk_verify">How can I verify this safely?</string>
+    <string name="chat_followup_risk_reply">Draft a cautious reply</string>
+    <string name="chat_followup_health_trend">Compare with my 7-day trend</string>
+    <string name="chat_followup_health_habit">Suggest a small daily adjustment</string>
+    <string name="chat_followup_tldr">Summarize in 3 bullet points</string>
+    <string name="chat_followup_action_steps">Give me concrete next steps</string>
+    <string name="chat_followup_save_note">Turn this into a short note</string>
+    <string name="chat_followup_more_detail">Explain in more detail</string>
+    <string name="chat_drawer_search_placeholder">Search chat history…</string>
+    <string name="chat_drawer_search_empty">No matching messages found</string>
+    <string name="chat_export_markdown_btn">Export MD</string>
+    <string name="chat_export_markdown_title">Export conversation as Markdown</string>
+    <string name="chat_export_default_title">PhantomCheck Conversation</string>
+    <string name="chat_export_role_user">You</string>
+    <string name="chat_export_failed_toast">Unable to share conversation</string>
 </resources>
