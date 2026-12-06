@@ -1149,6 +1149,22 @@ object DesktopLinkClient {
         }
     }
 
+    /** #691 手機端記事變更即時推播桌面（事件驅動、零輪詢；斷線時直接 return） */
+    fun notifyNotesChanged() {
+        val ws = activeWs ?: return
+        runCatching {
+            sendEnvelope(ws, LinkMsgType.NOTES_CHANGED, "", emptyMap<String, String>())
+        }
+    }
+
+    /** #691 手機端待辦變更即時推播桌面（事件驅動、零輪詢；斷線時直接 return） */
+    fun notifyTodosChanged() {
+        val ws = activeWs ?: return
+        runCatching {
+            sendEnvelope(ws, LinkMsgType.TODOS_CHANGED, "", emptyMap<String, String>())
+        }
+    }
+
     // ---- All 7+ bidirectional M2/#467 command handlers (Data sovereignty stays on phone) ----
 
     private suspend fun handleDesktopCommand(

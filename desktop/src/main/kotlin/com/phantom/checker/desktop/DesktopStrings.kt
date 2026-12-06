@@ -96,6 +96,7 @@ object DesktopStrings {
     val chatCloseTooltip get() = t("關閉懸浮聊天室", "Close floating chat")
     val chatCopy get() = t("複製", "Copy")
     val chatCopied get() = t("已複製到剪貼簿", "Copied to clipboard")
+    val chatExportMarkdown get() = t("複製 Markdown", "Copy Markdown")
     val quickPromptSummary get() = t("摘要今日重要訊息", "Summarize today's key messages")
     val quickPromptScam get() = t("幫我檢查近期可疑詐騙", "Check recent suspicious scams")
     val quickPromptTodos get() = t("整理未完成待辦", "Review pending to-dos")

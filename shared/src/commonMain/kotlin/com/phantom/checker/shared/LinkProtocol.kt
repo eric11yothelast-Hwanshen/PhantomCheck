@@ -159,6 +159,9 @@ object LinkMsgType {
     const val PROACTIVE_EVENT_PUSH = "proactive.event.push"
     const val WATCH_TOPIC_MUTE = "watchTopic.mute"
     const val WATCH_TOPIC_MUTE_RES = "watchTopic.mute.res"
+    // #691 Phone-to-desktop event-driven notes/todos sync (additive, PROTOCOL_VERSION unchanged)
+    const val NOTES_CHANGED = "notes.changed"
+    const val TODOS_CHANGED = "todos.changed"
 }
 
 data class LinkEnvelope(

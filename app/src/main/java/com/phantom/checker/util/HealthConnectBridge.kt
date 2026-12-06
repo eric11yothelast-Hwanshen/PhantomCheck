@@ -43,6 +43,7 @@ import kotlin.coroutines.resumeWithException
 object HealthConnectBridge {
 
     private const val HC_PROVIDER_PACKAGE = "com.google.android.apps.healthdata"
+    private val FMT_MM_DD: DateTimeFormatter = DateTimeFormatter.ofPattern("MM/dd", Locale.US)
 
     val PERM_READ_SLEEP: String = HealthPermission.getReadPermission(SleepSessionRecord::class)
     val PERM_READ_STEPS: String = HealthPermission.getReadPermission(StepsRecord::class)
@@ -362,7 +363,7 @@ object HealthConnectBridge {
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
         val firstDay = today.minusDays((clampedDays - 1).toLong())
-        val labelFmt = DateTimeFormatter.ofPattern("MM/dd", Locale.US)
+        val labelFmt = FMT_MM_DD
 
         val stepsByDate = HashMap<LocalDate, Long>()
         val hrByDate = HashMap<LocalDate, Long>()

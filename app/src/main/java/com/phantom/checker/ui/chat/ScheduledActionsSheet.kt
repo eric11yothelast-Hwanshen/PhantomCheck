@@ -379,16 +379,31 @@ internal fun ScheduledActionsSheet(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        TextButton(
-                                            onClick = {
-                                                onDismiss()
-                                                onOpenProactiveRoom()
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            TextButton(
+                                                onClick = {
+                                                    onDismiss()
+                                                    onOpenProactiveRoom()
+                                                }
+                                            ) {
+                                                Text(
+                                                    text = stringResource(R.string.scheduled_view_result),
+                                                    style = MaterialTheme.typography.labelMedium
+                                                )
                                             }
-                                        ) {
-                                            Text(
-                                                text = stringResource(R.string.scheduled_view_result),
-                                                style = MaterialTheme.typography.labelMedium
-                                            )
+                                            if (item.isEnabled) {
+                                                TextButton(
+                                                    onClick = {
+                                                        ScheduledActionEngine.enqueueExecution(appCtx, item.id)
+                                                        onFeedback(ctx.getString(R.string.scheduled_run_now_toast, item.title))
+                                                    }
+                                                ) {
+                                                    Text(
+                                                        text = stringResource(R.string.scheduled_run_now_btn),
+                                                        style = MaterialTheme.typography.labelMedium
+                                                    )
+                                                }
+                                            }
                                         }
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             IconButton(onClick = { editingTarget = item }) {

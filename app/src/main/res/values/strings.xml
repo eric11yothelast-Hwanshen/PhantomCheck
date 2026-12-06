@@ -3533,4 +3533,7 @@
     <string name="chat_export_default_title">PhantomCheck Conversation</string>
     <string name="chat_export_role_user">You</string>
     <string name="chat_export_failed_toast">Unable to share conversation</string>
+    <!-- #691 Scheduled Actions Run Now -->
+    <string name="scheduled_run_now_btn">Run now</string>
+    <string name="scheduled_run_now_toast">Queued "%1$s" to run now</string>
 </resources>

@@ -691,6 +691,7 @@ internal fun NotesTab(
                                 runCatching { com.phantom.checker.widget.NotesWidgetProvider.updateAllIfChanged(appCtx) }
                                 runCatching { com.phantom.checker.widget.QuickNoteWidgetProvider.refreshNow(appCtx) }
                                 runCatching { com.phantom.checker.service.StatsForegroundService.startOrRefresh(appCtx) }
+                                com.phantom.checker.service.DesktopLinkClient.notifyNotesChanged()
                             }
                             onShowMessage(resCtx.getString(R.string.batch_notes_deleted_toast, ids.size))
                         }
@@ -736,6 +737,7 @@ internal fun NotesTab(
                                         }
                                         runCatching { com.phantom.checker.widget.NotesWidgetProvider.updateAllIfChanged(appCtx) }
                                         runCatching { com.phantom.checker.widget.QuickNoteWidgetProvider.refreshNow(appCtx) }
+                                        com.phantom.checker.service.DesktopLinkClient.notifyNotesChanged()
                                     }
                                     onShowMessage(resCtx.getString(R.string.batch_notes_color_updated_toast, ids.size))
                                 }
@@ -808,6 +810,7 @@ internal fun NotesTab(
                                             }
                                             runCatching { com.phantom.checker.widget.NotesWidgetProvider.updateAllIfChanged(appCtx) }
                                             runCatching { com.phantom.checker.widget.QuickNoteWidgetProvider.refreshNow(appCtx) }
+                                            com.phantom.checker.service.DesktopLinkClient.notifyNotesChanged()
                                         }
                                         onShowMessage(resCtx.getString(R.string.batch_notes_tagged_toast, targets.size, tag.name))
                                     }
@@ -848,6 +851,7 @@ internal fun NotesTab(
                                 runCatching { com.phantom.checker.widget.ReminderWidgetProvider.updateAllIfChanged(appCtx) }
                                 runCatching { com.phantom.checker.widget.TodoTodayWidgetProvider.refreshNow(appCtx) }
                                 runCatching { com.phantom.checker.service.StatsForegroundService.startOrRefresh(appCtx) }
+                                com.phantom.checker.service.DesktopLinkClient.notifyTodosChanged()
                             }
                             onShowMessage(resCtx.getString(R.string.batch_todos_deleted_toast, ids.size))
                         }
@@ -1382,6 +1386,7 @@ internal fun NotesTab(
                                                         runCatching { com.phantom.checker.widget.ReminderWidgetProvider.updateAllIfChanged(appCtx) }
                                                         runCatching { com.phantom.checker.widget.TodoTodayWidgetProvider.refreshNow(appCtx) }
                                                         runCatching { com.phantom.checker.service.StatsForegroundService.startOrRefresh(appCtx) }
+                                                        com.phantom.checker.service.DesktopLinkClient.notifyTodosChanged()
                                                     }
                                                     onShowMessage(
                                                         resCtx.getString(
@@ -1421,6 +1426,7 @@ internal fun NotesTab(
                                                         runCatching { com.phantom.checker.widget.ReminderWidgetProvider.updateAllIfChanged(appCtx) }
                                                         runCatching { com.phantom.checker.widget.TodoTodayWidgetProvider.refreshNow(appCtx) }
                                                         runCatching { com.phantom.checker.service.StatsForegroundService.startOrRefresh(appCtx) }
+                                                        com.phantom.checker.service.DesktopLinkClient.notifyTodosChanged()
                                                     }
                                                     onShowMessage(resCtx.getString(R.string.batch_todos_postponed_toast, ids.size))
                                                 }
@@ -1699,6 +1705,7 @@ internal fun NotesTab(
                                             }
                                             runCatching { com.phantom.checker.widget.NotesWidgetProvider.updateAllIfChanged(appCtx) }
                                             runCatching { com.phantom.checker.widget.QuickNoteWidgetProvider.refreshNow(appCtx) }
+                                            com.phantom.checker.service.DesktopLinkClient.notifyNotesChanged()
                                         }
                                         onShowMessage(
                                             resCtx.getString(
@@ -1751,11 +1758,26 @@ internal fun NotesTab(
             //    待辦收起時此容器(weight(1f))自動向上延伸，釋放滑動視野
             Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
                 if (notes.isEmpty()) {
-                    EmptyStateView(
-                        icon = Icons.Default.Edit,
-                        title = stringResource(R.string.notes_s_b288a3),
-                        description = stringResource(R.string.notes_s_3e12a3)
-                    )
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        EmptyStateView(
+                            icon = Icons.Default.Edit,
+                            title = stringResource(R.string.notes_s_b288a3),
+                            description = stringResource(R.string.notes_s_3e12a3)
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Button(
+                            onClick = {
+                                editingNote = null
+                                showEditor = true
+                            }
+                        ) {
+                            Text(stringResource(R.string.notes_s_7dff4f))
+                        }
+                    }
                 } else {
                     when (noteLayout) {
                         PhantomPrefs.NoteCardLayoutMode.LIST -> {

@@ -3533,4 +3533,7 @@
     <string name="chat_export_default_title">PhantomCheck 對話紀錄</string>
     <string name="chat_export_role_user">我</string>
     <string name="chat_export_failed_toast">無法分享對話內容</string>
+    <!-- #691 Scheduled Actions Run Now -->
+    <string name="scheduled_run_now_btn">立即執行</string>
+    <string name="scheduled_run_now_toast">已排入立即執行「%1$s」</string>
 </resources>

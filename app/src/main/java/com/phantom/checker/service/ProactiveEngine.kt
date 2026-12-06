@@ -38,6 +38,8 @@ object ProactiveEngine {
 
     const val CHANNEL_ASSISTANT_BRIEFING = "assistant_briefing"
     private const val BRIEFING_SESSION_TITLE = "AI 助手簡報與主動提醒"
+    private val FMT_HH_MM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
+    private val FMT_MM_DD: DateTimeFormatter = DateTimeFormatter.ofPattern("MM/dd", Locale.US)
 
     data class MonitorCheckResult(
         val fingerprintChanged: Boolean,
@@ -108,7 +110,7 @@ object ProactiveEngine {
                 val soonKey = "event:${ev.eventId}:$dayKey:soon${leadMinutes}m"
                 if (soonKey !in deliveredMilestones) {
                     val hhmm = Instant.ofEpochMilli(ev.beginMs).atZone(zone)
-                        .format(DateTimeFormatter.ofPattern("HH:mm", Locale.US))
+                        .format(FMT_HH_MM)
                     highPriorityParts.add("⏰ 行程即將開始（$hhmm，提前 ${leadMinutes} 分鐘）：${ev.title}")
                     newMilestoneKeys.add(soonKey)
                     if (!conflictThrottled && PhantomPrefs.isProactiveTopicEnabled(appCtx, PhantomPrefs.PROACTIVE_TOPIC_CONFLICT)) {
@@ -410,7 +412,7 @@ object ProactiveEngine {
         }
 
         val templateBody = buildString {
-            appendLine("**$headerTitle**（${today.format(DateTimeFormatter.ofPattern("MM/dd", Locale.US))}）")
+            appendLine("**$headerTitle**（${today.format(FMT_MM_DD)}）")
             if (facts.isEmpty()) {
                 appendLine("目前行程與待辦平穩，沒有緊急項目。")
             } else {
@@ -871,7 +873,7 @@ object ProactiveEngine {
         nowMs: Long
     ): Long {
         val sessionId = getOrCreateProactiveSessionId(db, nowMs)
-        return db.chatDao().insertMessage(
+        val msgId = db.chatDao().insertMessage(
             ChatMessageEntity(
                 sessionId = sessionId,
                 role = ChatMessageEntity.ROLE_ASSISTANT,
@@ -879,6 +881,8 @@ object ProactiveEngine {
                 createdAt = nowMs
             )
         )
+        DesktopLinkClient.notifyChatChanged("activity", sessionId)
+        return msgId
     }
 
     fun isInDndWindow(ctx: Context, nowMs: Long = System.currentTimeMillis()): Boolean {

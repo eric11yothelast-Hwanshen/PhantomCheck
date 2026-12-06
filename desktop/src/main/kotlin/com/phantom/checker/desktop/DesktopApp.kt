@@ -858,6 +858,12 @@ fun DesktopApp(
                         actionFeedback = DesktopStrings.proactiveIntelMutedFeedback
                     }
                 }
+                LinkMsgType.NOTES_CHANGED -> {
+                    scope.launch { server.sendCommand(LinkMsgType.NOTES_LIST, reqId(), NotesListReq(limit = 50)) }
+                }
+                LinkMsgType.TODOS_CHANGED -> {
+                    scope.launch { server.sendCommand(LinkMsgType.TODOS_LIST, reqId(), TodosListReq()) }
+                }
                 LinkMsgType.ERROR -> {
                     val err = runCatching { gson.fromJson(env.payloadJson, ErrorPayload::class.java) }.getOrNull() ?: return@collect
                     if (err.errorCode == LinkErrorCode.TIMEOUT) {

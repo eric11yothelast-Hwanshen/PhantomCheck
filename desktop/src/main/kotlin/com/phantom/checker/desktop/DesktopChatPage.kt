@@ -178,6 +178,26 @@ internal fun DesktopChatPage(
                             label = { Text(DesktopStrings.chatQuoteLatest, color = tokens.accentText) }
                         )
                     }
+                    if (chatBubbles.isNotEmpty()) {
+                        FilterChip(
+                            selected = false,
+                            onClick = {
+                                val md = buildString {
+                                    chatBubbles.forEach { b ->
+                                        val role = if (b.role == "user") "You" else "PhantomCheck AI"
+                                        appendLine("### $role")
+                                        appendLine()
+                                        appendLine(b.content.trim())
+                                        appendLine()
+                                        appendLine("---")
+                                        appendLine()
+                                    }
+                                }.trim()
+                                onCopyToClipboard(md)
+                            },
+                            label = { Text(DesktopStrings.chatExportMarkdown, color = tokens.accentText) }
+                        )
+                    }
                 }
 
                 // #532 Mirrored Proactive Intel Alerts section (with Mute Topic writeback to phone)
