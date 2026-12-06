@@ -3222,7 +3222,28 @@ fun ChatAssistantTab(
         if (showScheduledActionsSheet) {
             com.phantom.checker.ui.chat.ScheduledActionsSheet(
                 onDismiss = { showScheduledActionsSheet = false },
-                onFeedback = { msg -> onShowMessage(msg) }
+                onFeedback = { msg -> onShowMessage(msg) },
+                onOpenProactiveRoom = {
+                    if (!isViewingProactiveRoom) {
+                        messages = emptyList()
+                        previousNormalSessionId = currentSessionId
+                        isViewingProactiveRoom = true
+                    }
+                    scope.launch {
+                        val proactiveSid = withContext(Dispatchers.IO) {
+                            com.phantom.checker.service.ProactiveEngine.getOrCreateProactiveSessionId(
+                                AppDatabaseHolder.db(appCtx)
+                            )
+                        }
+                        val now = System.currentTimeMillis()
+                        PhantomPrefs.setProactiveChatLastReadAt(appCtx, now)
+                        proactiveLastReadAt = now
+                        if (isViewingProactiveRoom) {
+                            currentSessionId = proactiveSid
+                            loadMessages(proactiveSid)
+                        }
+                    }
+                }
             )
         }
 

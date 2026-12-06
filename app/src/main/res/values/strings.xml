@@ -3459,4 +3459,6 @@
     <string name="health_action_fix">Fix</string>
     <!-- #662 Batch 7: Widget Modernization -->
     <string name="widget_manual_refresh">Refresh widget</string>
+    <!-- #686 Scheduled Actions: View Result -->
+    <string name="scheduled_view_result">View result</string>
 </resources>

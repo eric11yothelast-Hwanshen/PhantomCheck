@@ -214,7 +214,8 @@ internal fun ScheduledActionConfirmCard(
 @Composable
 internal fun ScheduledActionsSheet(
     onDismiss: () -> Unit,
-    onFeedback: (String) -> Unit
+    onFeedback: (String) -> Unit,
+    onOpenProactiveRoom: () -> Unit = {}
 ) {
     val ctx = LocalContext.current
     val appCtx = ctx.applicationContext
@@ -375,22 +376,36 @@ internal fun ScheduledActionsSheet(
                                     }
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.End
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        IconButton(onClick = { editingTarget = item }) {
-                                            Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.common_edit))
-                                        }
-                                        IconButton(onClick = {
-                                            scope.launch {
-                                                ScheduledActionEngine.deleteAction(appCtx, item.id)
-                                                onFeedback(ctx.getString(R.string.scheduled_deleted_toast))
+                                        TextButton(
+                                            onClick = {
+                                                onDismiss()
+                                                onOpenProactiveRoom()
                                             }
-                                        }) {
-                                            Icon(
-                                                Icons.Default.Delete,
-                                                contentDescription = stringResource(R.string.common_delete),
-                                                tint = MaterialTheme.colorScheme.error
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.scheduled_view_result),
+                                                style = MaterialTheme.typography.labelMedium
                                             )
+                                        }
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            IconButton(onClick = { editingTarget = item }) {
+                                                Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.common_edit))
+                                            }
+                                            IconButton(onClick = {
+                                                scope.launch {
+                                                    ScheduledActionEngine.deleteAction(appCtx, item.id)
+                                                    onFeedback(ctx.getString(R.string.scheduled_deleted_toast))
+                                                }
+                                            }) {
+                                                Icon(
+                                                    Icons.Default.Delete,
+                                                    contentDescription = stringResource(R.string.common_delete),
+                                                    tint = MaterialTheme.colorScheme.error
+                                                )
+                                            }
                                         }
                                     }
                                 }

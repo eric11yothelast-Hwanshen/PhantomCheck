@@ -569,7 +569,14 @@ object ScheduledActionEngine {
             failureNote ?: com.phantom.checker.PhantomApplication.str(R.string.common_unknown_error)
         )
 
-        ProactiveEngine.deliverProactiveMessage(
+        val dayKey = Instant.ofEpochMilli(now)
+            .atZone(ZoneId.systemDefault())
+            .toLocalDate()
+            .format(java.time.format.DateTimeFormatter.ISO_LOCAL_DATE)
+        val runEpochMinutes = now / 60_000L
+        val milestoneKey = "scheduled_action:${action.id}:$dayKey:$runEpochMinutes"
+
+        val deliveredMsgId = ProactiveEngine.deliverProactiveMessage(
             ctx = appCtx,
             title = "🗓️ ${action.title}",
             body = finalBody,
@@ -577,8 +584,13 @@ object ScheduledActionEngine {
             sendNotif = true,
             respectDailyCap = true,
             nowMs = now,
-            bypassActiveChatGuard = true
+            milestoneKeys = listOf(milestoneKey),
+            bypassActiveChatGuard = true,
+            alwaysWriteToChat = true
         )
+        if (deliveredMsgId == null) {
+            Log.w(TAG, "deliverProactiveMessage returned null for action=${action.id}, milestone=$milestoneKey")
+        }
 
         val isRecurring = action.cadence != ScheduledActionEntity.CADENCE_ONCE
         val nextEnabled = isRecurring || !succeeded // Fail-open: 一次性任務若失敗保留啟用供使用者重試

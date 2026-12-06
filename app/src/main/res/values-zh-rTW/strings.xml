@@ -3459,4 +3459,6 @@
     <string name="health_action_fix">修復</string>
     <!-- #662 Batch 7: Widget Modernization -->
     <string name="widget_manual_refresh">刷新小工具</string>
+    <!-- #686 Scheduled Actions: View Result -->
+    <string name="scheduled_view_result">查看結果</string>
 </resources>
