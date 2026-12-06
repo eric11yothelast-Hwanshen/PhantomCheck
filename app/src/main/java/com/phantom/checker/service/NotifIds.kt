@@ -45,6 +45,9 @@ object NotifIds {
     private const val GROUP_REPORT_BASE = 1100
     private const val GROUP_REPORT_SPAN = 40L
 
+    private const val AUTO_SKIP_WHITELIST_BASE = 1140
+    private const val AUTO_SKIP_WHITELIST_SPAN = 10
+
     private const val SCHEDULED_ACTION_BASE = 1160
     private const val SCHEDULED_ACTION_SPAN = 20L
 
@@ -59,6 +62,9 @@ object NotifIds {
 
     fun groupReport(targetId: Long): Int =
         GROUP_REPORT_BASE + Math.floorMod(targetId, GROUP_REPORT_SPAN).toInt()
+
+    fun autoSkipWhitelist(sigHash: Int): Int =
+        AUTO_SKIP_WHITELIST_BASE + Math.floorMod(sigHash, AUTO_SKIP_WHITELIST_SPAN)
 
     fun scheduledAction(actionId: Long): Int =
         SCHEDULED_ACTION_BASE + Math.floorMod(actionId, SCHEDULED_ACTION_SPAN).toInt()

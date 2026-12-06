@@ -3544,4 +3544,23 @@
     <!-- #691 Scheduled Actions Run Now -->
     <string name="scheduled_run_now_btn">Run now</string>
     <string name="scheduled_run_now_toast">Queued "%1$s" to run now</string>
+    <!-- #696 Duplicate notification dedup, exclude app & auto-skip AI whitelist -->
+    <string name="memo_exclude_app_btn">Exclude this app (no auto memo/todo)</string>
+    <string name="memo_reinclude_app_btn">App excluded · Tap to re-include</string>
+    <string name="memo_exclude_app_added_toast">Excluded %1$s from auto memo/todo</string>
+    <string name="memo_exclude_app_removed_toast">Re-included %1$s for auto memo/todo</string>
+    <string name="memo_exclude_app_picker_btn">Exclude app</string>
+    <string name="memo_exclude_app_picker_title">Exclude apps from auto memo/todo</string>
+    <string name="memo_exclude_app_picker_empty">No recent apps found yet.</string>
+    <string name="memo_exclude_app_action_exclude">Exclude</string>
+    <string name="memo_exclude_app_action_reinclude">Re-include</string>
+    <string name="auto_skip_whitelist_section_title">Auto-Skip AI Whitelist (%1$d)</string>
+    <string name="auto_skip_whitelist_section_desc">Repeated notifications that yielded no new memo/todo are skipped to save AI tokens (history is still kept).</string>
+    <string name="auto_skip_whitelist_empty">No auto-skipped notifications yet.</string>
+    <string name="auto_skip_whitelist_remove_btn">Re-enable</string>
+    <string name="auto_skip_whitelist_removed_toast">Re-enabled AI analysis for %1$s</string>
+    <string name="auto_skip_notif_channel_name">Auto-Skip AI Whitelist</string>
+    <string name="auto_skip_notif_title">Auto-skipped repeated notification</string>
+    <string name="auto_skip_notif_body">\"%1$s · %2$s\" repeated 3+ times with no new memo/todo and will now skip AI analysis to save tokens (message history is still saved).</string>
+    <string name="auto_skip_notif_undo_action">Undo</string>
 </resources>

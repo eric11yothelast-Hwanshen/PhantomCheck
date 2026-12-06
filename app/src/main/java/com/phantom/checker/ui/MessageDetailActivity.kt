@@ -1272,16 +1272,27 @@ fun MessageDetailScreen(
                             }
                         }
 
+                        var appExcludeRuleId by remember(msg.id) { mutableStateOf<Long?>(null) }
+
                         LaunchedEffect(msg.id, resumeRefreshTrigger) {
-                            hasNeverMemoRule = withContext(Dispatchers.IO) {
+                            val (neverMatched, excludeId) = withContext(Dispatchers.IO) {
                                 val activeRules = AppDatabaseHolder.db(appCtx).memoRuleDao().active()
-                                com.phantom.checker.util.MemoRuleEngine.match(
+                                val matched = com.phantom.checker.util.MemoRuleEngine.match(
                                     rules = activeRules,
                                     packageName = msg.packageName,
                                     sender = msg.sender,
                                     content = msg.content
                                 )?.action == com.phantom.checker.data.MemoRuleEntity.ACTION_NEVER
+                                val appRuleId = activeRules.firstOrNull {
+                                    it.action == com.phantom.checker.data.MemoRuleEntity.ACTION_NEVER &&
+                                        it.packageName == msg.packageName &&
+                                        it.sender.isNullOrBlank() &&
+                                        it.keyword.isNullOrBlank()
+                                }?.id
+                                matched to appRuleId
                             }
+                            hasNeverMemoRule = neverMatched
+                            appExcludeRuleId = excludeId
                         }
 
                         OutlinedButton(
@@ -1292,6 +1303,69 @@ fun MessageDetailScreen(
                                 .pressableScale()
                         ) {
                             Text(if (hasNeverMemoRule) stringResource(R.string.detail_s_b2b0dd) else stringResource(R.string.common_s_5ad72e))
+                        }
+
+                        // #696 一鍵排除此 App / 一鍵加回（複用 MemoRuleEntity ACTION_NEVER + packageName）
+                        if (msg.packageName.isNotBlank()) {
+                            val appDisplayName = msg.appLabel.ifBlank { msg.packageName }
+                            OutlinedButton(
+                                onClick = {
+                                    val existingId = appExcludeRuleId
+                                    scope.launch {
+                                        if (existingId == null) {
+                                            val newId = withContext(Dispatchers.IO) {
+                                                val id = AppDatabaseHolder.db(appCtx).memoRuleDao().insert(
+                                                    com.phantom.checker.data.MemoRuleEntity(
+                                                        packageName = msg.packageName,
+                                                        sender = null,
+                                                        keyword = null,
+                                                        action = com.phantom.checker.data.MemoRuleEntity.ACTION_NEVER,
+                                                        isEnabled = true,
+                                                        createdAt = System.currentTimeMillis(),
+                                                        source = com.phantom.checker.data.MemoRuleEntity.SOURCE_DETAIL
+                                                    )
+                                                )
+                                                com.phantom.checker.service.NotificationCollectorService.invalidateRuleCaches()
+                                                id
+                                            }
+                                            appExcludeRuleId = newId
+                                            hasNeverMemoRule = true
+                                            snackbarHostState.showSnackbar(
+                                                resCtx.getString(R.string.memo_exclude_app_added_toast, appDisplayName)
+                                            )
+                                        } else {
+                                            val stillNever = withContext(Dispatchers.IO) {
+                                                val dao = AppDatabaseHolder.db(appCtx).memoRuleDao()
+                                                dao.deleteById(existingId)
+                                                com.phantom.checker.service.NotificationCollectorService.invalidateRuleCaches()
+                                                val activeRules = dao.active()
+                                                com.phantom.checker.util.MemoRuleEngine.match(
+                                                    rules = activeRules,
+                                                    packageName = msg.packageName,
+                                                    sender = msg.sender,
+                                                    content = msg.content
+                                                )?.action == com.phantom.checker.data.MemoRuleEntity.ACTION_NEVER
+                                            }
+                                            appExcludeRuleId = null
+                                            hasNeverMemoRule = stillNever
+                                            snackbarHostState.showSnackbar(
+                                                resCtx.getString(R.string.memo_exclude_app_removed_toast, appDisplayName)
+                                            )
+                                        }
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .pressableScale()
+                            ) {
+                                Text(
+                                    if (appExcludeRuleId != null) {
+                                        stringResource(R.string.memo_reinclude_app_btn)
+                                    } else {
+                                        stringResource(R.string.memo_exclude_app_btn)
+                                    }
+                                )
+                            }
                         }
 
                         if (showNeverMemoDialog) {

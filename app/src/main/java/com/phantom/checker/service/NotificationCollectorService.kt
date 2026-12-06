@@ -481,11 +481,17 @@ class NotificationCollectorService : NotificationListenerService() {
             } else {
                 !isRuleFiltered
             }
-            if (shouldRunAi &&
+            // #696 自動不分析白名單零 token 閘門（訊息歷史已入庫不丟資料）
+            val skipWhitelistSig = com.phantom.checker.util.MemoRuleEngine.buildSkipWhitelistSignature(pkg, title)
+            val isAutoSkipWhitelisted = PhantomPrefs.isAutoSkipAiWhitelisted(applicationContext, skipWhitelistSig)
+            if (!isAutoSkipWhitelisted &&
+                shouldRunAi &&
                 !silentMuted &&
                 PhantomPrefs.isAiRiskEnabled(applicationContext) &&
                 text.length >= PhantomPrefs.getAiMinTriggerLength(applicationContext)
             ) {
+                val repeatSig = com.phantom.checker.util.MemoRuleEngine.buildRepeatSignature(pkg, title, text)
+                val repeatHits = PhantomPrefs.recordAndCountRepeatSignature(applicationContext, repeatSig, nowMs)
                 enqueueForBatchAnalysis(
                     pkg = pkg,
                     item = AiClient.BatchAnalyzeItem(
@@ -494,7 +500,8 @@ class NotificationCollectorService : NotificationListenerService() {
                         content = text,
                         packageName = pkg,
                         appLabel = cachedAppLabel(pkg),
-                        timestampMs = nowMs
+                        timestampMs = nowMs,
+                        isRepeat = repeatHits >= 2
                     )
                 )
             }
@@ -622,12 +629,14 @@ class NotificationCollectorService : NotificationListenerService() {
             shouldRefundQuota = false
             resetAiTagFailureCount(applicationContext)
 
+            val repeatIds = items.filter { it.isRepeat }.map { it.messageId }.toSet()
             val hasNewScam = applyAiAnalysisResults(
                 appCtx = applicationContext,
                 db = db,
                 results = results,
                 enableAutoTag = enableAutoTag,
-                alertScamCallback = ::alertScam
+                alertScamCallback = ::alertScam,
+                repeatMessageIds = repeatIds
             )
             if (hasNewScam) {
                 StatsForegroundService.startOrRefresh(applicationContext, force = true)
@@ -942,7 +951,8 @@ class NotificationCollectorService : NotificationListenerService() {
             db: AppDatabase,
             results: Map<Long, AiClient.AiAnalysisResult>,
             enableAutoTag: Boolean,
-            alertScamCallback: (ctx: Context, msgId: Long, pkg: String, sender: String, reason: String) -> Unit
+            alertScamCallback: (ctx: Context, msgId: Long, pkg: String, sender: String, reason: String) -> Unit,
+            repeatMessageIds: Set<Long> = emptySet()
         ): Boolean {
             if (results.isEmpty()) return false
             val confirmThreshold = PhantomPrefs.getDecisionConfirmThreshold(appCtx)
@@ -1047,7 +1057,8 @@ class NotificationCollectorService : NotificationListenerService() {
                         db.tagDao().addTagsToMessageBatch(refs)
                     }
                 }
-                if (PhantomPrefs.isAiAutoMemoEnabled(appCtx) && result.memo.isNotBlank()) {
+                val isRepeatMsg = msgId in repeatMessageIds
+                val producedNewMemo = if (!isRepeatMsg && PhantomPrefs.isAiAutoMemoEnabled(appCtx) && result.memo.isNotBlank()) {
                     saveAutoMemoIfPresent(
                         db = db,
                         msg = msg,
@@ -1056,6 +1067,29 @@ class NotificationCollectorService : NotificationListenerService() {
                         todoDue = result.todoDue,
                         ctx = appCtx
                     )
+                } else {
+                    false
+                }
+                // #696 同簽名（pkg＋normalizedTitle）7 天內 ≥3 次且皆未產生新記事/待辦 → 自動建立不分析白名單（零 token）
+                val skipSig = com.phantom.checker.util.MemoRuleEngine.buildSkipWhitelistSignature(msg.packageName, msg.sender)
+                if (skipSig.isNotBlank() && !PhantomPrefs.isAutoSkipAiWhitelisted(appCtx, skipSig)) {
+                    val triggeredAutoSkip = PhantomPrefs.recordNoMemoOutcomeAndCheckAutoSkip(
+                        ctx = appCtx,
+                        signature = skipSig,
+                        producedNewMemo = producedNewMemo
+                    )
+                    if (triggeredAutoSkip) {
+                        val entry = PhantomPrefs.AutoSkipAiEntry(
+                            signature = skipSig,
+                            packageName = msg.packageName,
+                            appLabel = msg.appLabel.ifBlank { msg.packageName },
+                            titlePreview = msg.sender.trim().take(40),
+                            createdAt = System.currentTimeMillis()
+                        )
+                        if (PhantomPrefs.addAutoSkipAiWhitelistEntry(appCtx, entry)) {
+                            notifyAutoSkipWhitelistAdded(appCtx, entry)
+                        }
+                    }
                 }
                 if (decision is com.phantom.checker.util.DecisionEngine.Decision.Auto &&
                     decision.finalLabel == "scam"
@@ -1065,6 +1099,62 @@ class NotificationCollectorService : NotificationListenerService() {
                 }
             }
             return hasNewScam
+        }
+
+        internal fun notifyAutoSkipWhitelistAdded(ctx: Context, entry: PhantomPrefs.AutoSkipAiEntry) {
+            val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            val chId = "auto_skip_ai_whitelist"
+            nm.createNotificationChannel(
+                NotificationChannel(
+                    chId,
+                    com.phantom.checker.PhantomApplication.str(R.string.auto_skip_notif_channel_name),
+                    NotificationManager.IMPORTANCE_LOW
+                )
+            )
+            val notifId = NotifIds.autoSkipWhitelist(entry.signature.hashCode())
+            val openAppIntent = PendingIntent.getActivity(
+                ctx,
+                notifId,
+                Intent(ctx, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val undoIntent = PendingIntent.getBroadcast(
+                ctx,
+                notifId + 1000,
+                Intent(ctx, AutoSkipWhitelistUndoReceiver::class.java).apply {
+                    action = AutoSkipWhitelistUndoReceiver.ACTION_UNDO_AUTO_SKIP
+                    putExtra(AutoSkipWhitelistUndoReceiver.EXTRA_SIGNATURE, entry.signature)
+                    putExtra(AutoSkipWhitelistUndoReceiver.EXTRA_NOTIF_ID, notifId)
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val titleLabel = entry.titlePreview.ifBlank { entry.packageName }
+            val bodyText = com.phantom.checker.PhantomApplication.str(
+                R.string.auto_skip_notif_body,
+                entry.appLabel.ifBlank { entry.packageName },
+                titleLabel
+            )
+            val undoAction = Notification.Action.Builder(
+                null,
+                com.phantom.checker.PhantomApplication.str(R.string.auto_skip_notif_undo_action),
+                undoIntent
+            ).build()
+            val notif = Notification.Builder(ctx, chId)
+                .setSmallIcon(R.drawable.ic_stat_phantom)
+                .setContentTitle(com.phantom.checker.PhantomApplication.str(R.string.auto_skip_notif_title))
+                .setContentText(bodyText)
+                .setStyle(Notification.BigTextStyle().bigText(bodyText))
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
+                .setContentIntent(openAppIntent)
+                .addAction(undoAction)
+                .build()
+            try {
+                nm.notify(notifId, notif)
+            } catch (_: SecurityException) {
+            }
         }
 
         fun sendReplyToNotification(
@@ -1458,9 +1548,9 @@ class NotificationCollectorService : NotificationListenerService() {
             memoType: String = AiClient.MEMO_TYPE_NOTE,
             todoDue: String = "",
             ctx: Context? = null
-        ) {
+        ): Boolean {
             val clean = rawMemo.trim().take(40)
-            if (clean.isEmpty()) return
+            if (clean.isEmpty()) return false
 
             val matchedRule = try {
                 val rules = cachedActiveMemoRules(db).filterNot {
@@ -1477,7 +1567,7 @@ class NotificationCollectorService : NotificationListenerService() {
             } catch (_: Exception) {
                 null
             }
-            if (matchedRule?.action == MemoRuleEntity.ACTION_NEVER) return
+            if (matchedRule?.action == MemoRuleEntity.ACTION_NEVER) return false
             val effectiveMemoType = when (matchedRule?.action) {
                 MemoRuleEntity.ACTION_TODO -> AiClient.MEMO_TYPE_TODO
                 MemoRuleEntity.ACTION_NOTE -> AiClient.MEMO_TYPE_NOTE
@@ -1485,7 +1575,6 @@ class NotificationCollectorService : NotificationListenerService() {
             }
 
             val now = System.currentTimeMillis()
-            val normClean = normalizeForSimilarity(clean)
             val appLabel = msg.appLabel.ifBlank { msg.packageName }
 
             val eventTime: Long? = try {
@@ -1520,16 +1609,19 @@ class NotificationCollectorService : NotificationListenerService() {
                     startMs = eventTime!!,
                     notes = "來源：$appLabel / ${msg.sender}\n${msg.content.take(120)}"
                 )
-                return
+                return false
             }
 
             if (effectiveMemoType == AiClient.MEMO_TYPE_TODO) {
-                if (db.todoDao().findByRelatedMessageId(msg.id) != null) return
+                if (db.todoDao().findByRelatedMessageId(msg.id) != null) return false
                 val since = now - AUTO_MEMO_DEDUP_WINDOW_MS
                 val recentPending = db.todoDao().findRecentPendingByAppLabel(appLabel, since)
                 val duplicateTodo = recentPending.firstOrNull { cand ->
-                    val normCand = normalizeForSimilarity(cand.title)
-                    normCand == normClean || diceBigramSimilarity(normCand, normClean) >= 0.9
+                    com.phantom.checker.util.MemoRuleEngine.isSemanticMemoDuplicate(
+                        candTitle = cand.title,
+                        newTitle = clean,
+                        newMsgContent = msg.content
+                    )
                 }
                 if (eventTime != null && routeCtx != null &&
                     com.phantom.checker.util.CalendarBridge.isScheduleTypeMessage(msg.content, clean)
@@ -1550,9 +1642,10 @@ class NotificationCollectorService : NotificationListenerService() {
                 }
                 if (duplicateTodo != null) {
                     val updatedDue = computedDue ?: duplicateTodo.dueAt
+                    val mergedTitle = if (clean.length >= duplicateTodo.title.length) clean else duplicateTodo.title
                     db.todoDao().update(
                         duplicateTodo.copy(
-                            title = clean,
+                            title = mergedTitle,
                             dueAt = updatedDue,
                             relatedMessageId = msg.id
                         )
@@ -1565,7 +1658,7 @@ class NotificationCollectorService : NotificationListenerService() {
                         ReminderWidgetProvider.updateAllIfChanged(appCtx)
                         runCatching { com.phantom.checker.widget.TodoTodayWidgetProvider.refreshNow(appCtx) }
                     }
-                    return
+                    return false
                 }
 
                 val dueAt = computedDue ?: (msg.timestamp + 2L * 60L * 60L * 1000L)
@@ -1588,28 +1681,31 @@ class NotificationCollectorService : NotificationListenerService() {
                     ReminderWidgetProvider.updateAllIfChanged(appCtx)
                     runCatching { com.phantom.checker.widget.TodoTodayWidgetProvider.refreshNow(appCtx) }
                 }
-                return
+                return true
             }
 
             val existing = db.noteDao().findAutoByMessageId(msg.id)
             if (existing != null) {
-                if (existing.pinned) return
+                if (existing.pinned) return false
                 db.noteDao().update(existing.copy(content = clean, updatedAt = now))
                 com.phantom.checker.widget.NotesWidgetProvider.updateAllIfChanged(ctx)
                 ctx?.applicationContext?.let { appCtx ->
                     runCatching { com.phantom.checker.widget.QuickNoteWidgetProvider.refreshNow(appCtx) }
                 }
-                return
+                return false
             }
 
             val since = now - AUTO_MEMO_DEDUP_WINDOW_MS
             val recent = db.noteDao().findRecentAutoByAppLabel(appLabel, since)
             val duplicate = recent.firstOrNull { cand ->
-                val normCand = normalizeForSimilarity(cand.content)
-                normCand == normClean || diceBigramSimilarity(normCand, normClean) >= 0.9
+                com.phantom.checker.util.MemoRuleEngine.isSemanticMemoDuplicate(
+                    candTitle = cand.content,
+                    newTitle = clean,
+                    newMsgContent = msg.content
+                )
             }
             if (duplicate != null) {
-                if (duplicate.pinned) return
+                if (duplicate.pinned) return false
                 db.noteDao().update(
                     duplicate.copy(
                         content = clean,
@@ -1621,7 +1717,7 @@ class NotificationCollectorService : NotificationListenerService() {
                 ctx?.applicationContext?.let { appCtx ->
                     runCatching { com.phantom.checker.widget.QuickNoteWidgetProvider.refreshNow(appCtx) }
                 }
-                return
+                return false
             }
 
             db.noteDao().insert(
@@ -1638,6 +1734,7 @@ class NotificationCollectorService : NotificationListenerService() {
             ctx?.applicationContext?.let { appCtx ->
                 runCatching { com.phantom.checker.widget.QuickNoteWidgetProvider.refreshNow(appCtx) }
             }
+            return true
         }
 
         private fun sha256(input: String): String {
@@ -1943,5 +2040,31 @@ object AppDatabaseHolder {
             }
         } catch (_: Exception) {
         }
+    }
+}
+
+/**
+ * #696 自動不分析白名單系統通知的「復原」動作接收器：
+ * 點擊後將該簽名自 PhantomPrefs 白名單移除並取消通知，下次通知恢復正常 AI 分析。
+ */
+class AutoSkipWhitelistUndoReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != ACTION_UNDO_AUTO_SKIP) return
+        val signature = intent.getStringExtra(EXTRA_SIGNATURE)?.trim().orEmpty()
+        val notifId = intent.getIntExtra(EXTRA_NOTIF_ID, -1)
+        val appCtx = context.applicationContext
+        if (signature.isNotEmpty()) {
+            PhantomPrefs.removeAutoSkipAiWhitelistEntry(appCtx, signature)
+        }
+        if (notifId > 0) {
+            val nm = appCtx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            nm?.cancel(notifId)
+        }
+    }
+
+    companion object {
+        const val ACTION_UNDO_AUTO_SKIP = "com.phantom.checker.ACTION_UNDO_AUTO_SKIP_WHITELIST"
+        const val EXTRA_SIGNATURE = "extra_auto_skip_signature"
+        const val EXTRA_NOTIF_ID = "extra_auto_skip_notif_id"
     }
 }

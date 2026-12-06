@@ -2037,7 +2037,13 @@ internal fun NotesTab(
         }
 
         val panelWidth = minOf(340.dp, maxWidth * 0.9f)
-        val panelMaxHeight = maxHeight * 0.6f
+        val panelMaxHeight = maxHeight * 0.65f
+        val autoSkipWhitelist = remember(notesSettingsVersion) {
+            PhantomPrefs.getAutoSkipAiWhitelist(appCtx)
+        }
+        var showExcludeAppPicker by remember { mutableStateOf(false) }
+        var recentAppsForExclude by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+
         AnimatedVisibility(
             visible = showMemoRulesPanel,
             enter = expandHorizontally(
@@ -2077,13 +2083,46 @@ internal fun NotesTab(
                         Text(
                             text = stringResource(R.string.notes_s_5d095e, memoRules.size),
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f)
                         )
-                        OutlinedButton(
-                            onClick = { showManualMemoRuleDialog = true },
-                            modifier = Modifier.pressableScale()
-                        ) {
-                            Text(stringResource(R.string.common_manual_add))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    scope.launch {
+                                        val apps = withContext(Dispatchers.IO) {
+                                            val fromMsgs = db.messageDao().recent()
+                                                .filter { it.packageName.isNotBlank() }
+                                                .map { it.packageName to it.appLabel.ifBlank { it.packageName } }
+                                            val fromRules = memoRules
+                                                .filter { !it.packageName.isNullOrBlank() }
+                                                .map { it.packageName!! to it.packageName }
+                                            (fromMsgs + fromRules)
+                                                .distinctBy { it.first }
+                                                .sortedBy { it.second.lowercase(Locale.ROOT) }
+                                        }
+                                        recentAppsForExclude = apps
+                                        showExcludeAppPicker = true
+                                    }
+                                },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.pressableScale()
+                            ) {
+                                Text(
+                                    stringResource(R.string.memo_exclude_app_picker_btn),
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = { showManualMemoRuleDialog = true },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.pressableScale()
+                            ) {
+                                Text(
+                                    stringResource(R.string.common_manual_add),
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
                         }
                     }
                     Text(
@@ -2144,19 +2183,21 @@ internal fun NotesTab(
                             }
                         }
                     }
-                    if (memoRules.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.notes_s_53c20d),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier
-                                .weight(1f, fill = false)
-                                .fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
+                    LazyColumn(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (memoRules.isEmpty()) {
+                            item(key = "memo_rules_empty") {
+                                Text(
+                                    text = stringResource(R.string.notes_s_53c20d),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        } else {
                             items(memoRules, key = { "memo_rule_${it.id}" }) { rule ->
                                 val (badgeContainer, badgeContent, badgeText) = when (rule.action) {
                                     com.phantom.checker.data.MemoRuleEntity.ACTION_NOTE -> Triple(
@@ -2244,9 +2285,186 @@ internal fun NotesTab(
                                 }
                             }
                         }
+
+                        // #696 自動不分析白名單管理區（可檢視並一鍵加回 AI 分析）
+                        item(key = "auto_skip_whitelist_header") {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                HorizontalDivider()
+                                Text(
+                                    text = stringResource(R.string.auto_skip_whitelist_section_title, autoSkipWhitelist.size),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = stringResource(R.string.auto_skip_whitelist_section_desc),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        if (autoSkipWhitelist.isEmpty()) {
+                            item(key = "auto_skip_whitelist_empty") {
+                                Text(
+                                    text = stringResource(R.string.auto_skip_whitelist_empty),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        } else {
+                            items(autoSkipWhitelist, key = { "auto_skip_${it.signature}" }) { entry ->
+                                val label = entry.titlePreview.ifBlank { entry.appLabel.ifBlank { entry.packageName } }
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = com.phantom.checker.ui.phantomSurfaceAlpha(0.45f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = entry.appLabel.ifBlank { entry.packageName },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = label,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        TextButton(
+                                            onClick = {
+                                                PhantomPrefs.removeAutoSkipAiWhitelistEntry(appCtx, entry.signature)
+                                                onShowMessage(resCtx.getString(R.string.auto_skip_whitelist_removed_toast, label))
+                                            }
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.auto_skip_whitelist_remove_btn),
+                                                style = MaterialTheme.typography.labelMedium
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
+        }
+
+        if (showExcludeAppPicker) {
+            AlertDialog(
+                onDismissRequest = { showExcludeAppPicker = false },
+                title = { Text(stringResource(R.string.memo_exclude_app_picker_title)) },
+                text = {
+                    if (recentAppsForExclude.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.memo_exclude_app_picker_empty),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 320.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            items(recentAppsForExclude, key = { "exclude_app_${it.first}" }) { (pkg, appName) ->
+                                val existingRule = memoRules.firstOrNull {
+                                    it.action == com.phantom.checker.data.MemoRuleEntity.ACTION_NEVER &&
+                                        it.packageName == pkg &&
+                                        it.sender.isNullOrBlank() &&
+                                        it.keyword.isNullOrBlank() &&
+                                        it.isEnabled
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = appName,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (appName != pkg) {
+                                            Text(
+                                                text = pkg,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                    if (existingRule != null) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                scope.launch {
+                                                    withContext(Dispatchers.IO) {
+                                                        db.memoRuleDao().deleteById(existingRule.id)
+                                                        com.phantom.checker.service.NotificationCollectorService.invalidateRuleCaches()
+                                                    }
+                                                    onShowMessage(resCtx.getString(R.string.memo_exclude_app_removed_toast, appName))
+                                                }
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                        ) {
+                                            Text(stringResource(R.string.memo_exclude_app_action_reinclude), style = MaterialTheme.typography.labelMedium)
+                                        }
+                                    } else {
+                                        Button(
+                                            onClick = {
+                                                scope.launch {
+                                                    withContext(Dispatchers.IO) {
+                                                        db.memoRuleDao().insert(
+                                                            com.phantom.checker.data.MemoRuleEntity(
+                                                                packageName = pkg,
+                                                                sender = null,
+                                                                keyword = null,
+                                                                action = com.phantom.checker.data.MemoRuleEntity.ACTION_NEVER,
+                                                                isEnabled = true,
+                                                                createdAt = System.currentTimeMillis(),
+                                                                source = com.phantom.checker.data.MemoRuleEntity.SOURCE_MANUAL
+                                                            )
+                                                        )
+                                                        com.phantom.checker.service.NotificationCollectorService.invalidateRuleCaches()
+                                                    }
+                                                    onShowMessage(resCtx.getString(R.string.memo_exclude_app_added_toast, appName))
+                                                }
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                        ) {
+                                            Text(stringResource(R.string.memo_exclude_app_action_exclude), style = MaterialTheme.typography.labelMedium)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showExcludeAppPicker = false }) {
+                        Text(stringResource(R.string.common_close))
+                    }
+                }
+            )
         }
     }
 

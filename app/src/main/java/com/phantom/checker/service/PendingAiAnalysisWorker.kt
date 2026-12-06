@@ -74,7 +74,11 @@ class PendingAiAnalysisWorker(
 
         val toAnalyze = mutableListOf<com.phantom.checker.data.MessageEntity>()
         messages.forEach { msg ->
-            if (com.phantom.checker.network.IntelClient.isMessageWhitelisted(
+            val skipSig = com.phantom.checker.util.MemoRuleEngine.buildSkipWhitelistSignature(msg.packageName, msg.sender)
+            if (PhantomPrefs.isAutoSkipAiWhitelisted(appCtx, skipSig)) {
+                // #696 自動不分析白名單零 token 路徑：移出待分析佇列，保留歷史訊息不呼叫 AI
+                dao.deleteByIds(listOf(msg.id))
+            } else if (com.phantom.checker.network.IntelClient.isMessageWhitelisted(
                     sender = msg.sender,
                     packageName = msg.packageName,
                     appLabel = msg.appLabel,

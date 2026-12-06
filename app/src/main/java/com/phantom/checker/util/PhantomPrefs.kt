@@ -3411,6 +3411,213 @@ private const val KEY_EXPANDED_SUBCARDS = "settings_expanded_subcards"
         prefs(ctx).edit().putString("app_update_channel", channel.key).apply()
         PhantomSettingsBus.notifyChanged()
     }
+
+    // ---- #696 重複通知 72h 滾動窗與自動不分析白名單（有界清單，不動 Room schema）----
+
+    private const val KEY_REPEAT_NOTIF_TRACKER = "repeat_notif_sig_tracker_v1"
+    private const val KEY_AUTO_SKIP_NO_MEMO_TRACKER = "auto_skip_no_memo_tracker_v1"
+    private const val KEY_AUTO_SKIP_AI_WHITELIST = "auto_skip_ai_whitelist_v1"
+    private const val REPEAT_WINDOW_MS = 72L * 3600L * 1000L
+    private const val AUTO_SKIP_NO_MEMO_WINDOW_MS = 7L * 24L * 3600L * 1000L
+    private const val MAX_TRACKER_SIGNATURES = 150
+    private const val MAX_TIMESTAMPS_PER_SIG = 10
+    private const val MAX_AUTO_SKIP_WHITELIST = 100
+    private const val AUTO_SKIP_TRIGGER_COUNT = 3
+    private val repeatTrackerLock = Any()
+
+    data class AutoSkipAiEntry(
+        val signature: String,
+        val packageName: String,
+        val appLabel: String,
+        val titlePreview: String,
+        val createdAt: Long
+    )
+
+    /** 記錄一次通知內容簽名並回傳 72 小時內累計命中次數（≥2 視為重複通知）。 */
+    fun recordAndCountRepeatSignature(
+        ctx: Context,
+        signature: String,
+        nowMs: Long = System.currentTimeMillis()
+    ): Int {
+        if (signature.isBlank()) return 1
+        synchronized(repeatTrackerLock) {
+            val cutoff = nowMs - REPEAT_WINDOW_MS
+            val map = readTimestampTrackerMap(prefs(ctx).getString(KEY_REPEAT_NOTIF_TRACKER, null), cutoff)
+            val list = map.getOrPut(signature) { mutableListOf() }
+            list.add(nowMs)
+            while (list.size > MAX_TIMESTAMPS_PER_SIG) list.removeAt(0)
+            val count = list.size
+            trimTrackerMap(map, MAX_TRACKER_SIGNATURES)
+            prefs(ctx).edit().putString(KEY_REPEAT_NOTIF_TRACKER, serializeTimestampTrackerMap(map)).apply()
+            return count
+        }
+    }
+
+    /**
+     * 記錄同簽名（pkg＋normalizedTitle）是否產生新記事/待辦：
+     * - 若產生新記事/待辦，清除連續無產出計數並回傳 false。
+     * - 若未產生新記事/待辦，於 7 天滾動窗累計 ≥3 次時回傳 true（觸發自動不分析白名單）。
+     */
+    fun recordNoMemoOutcomeAndCheckAutoSkip(
+        ctx: Context,
+        signature: String,
+        producedNewMemo: Boolean,
+        nowMs: Long = System.currentTimeMillis()
+    ): Boolean {
+        if (signature.isBlank()) return false
+        synchronized(repeatTrackerLock) {
+            val cutoff = nowMs - AUTO_SKIP_NO_MEMO_WINDOW_MS
+            val map = readTimestampTrackerMap(prefs(ctx).getString(KEY_AUTO_SKIP_NO_MEMO_TRACKER, null), cutoff)
+            if (producedNewMemo) {
+                if (map.remove(signature) != null) {
+                    prefs(ctx).edit().putString(KEY_AUTO_SKIP_NO_MEMO_TRACKER, serializeTimestampTrackerMap(map)).apply()
+                }
+                return false
+            }
+            val list = map.getOrPut(signature) { mutableListOf() }
+            list.add(nowMs)
+            while (list.size > MAX_TIMESTAMPS_PER_SIG) list.removeAt(0)
+            val triggered = list.size >= AUTO_SKIP_TRIGGER_COUNT
+            if (triggered) {
+                map.remove(signature)
+            } else {
+                trimTrackerMap(map, MAX_TRACKER_SIGNATURES)
+            }
+            prefs(ctx).edit().putString(KEY_AUTO_SKIP_NO_MEMO_TRACKER, serializeTimestampTrackerMap(map)).apply()
+            return triggered
+        }
+    }
+
+    fun getAutoSkipAiWhitelist(ctx: Context): List<AutoSkipAiEntry> {
+        val raw = prefs(ctx).getString(KEY_AUTO_SKIP_AI_WHITELIST, null) ?: return emptyList()
+        return runCatching {
+            val arr = org.json.JSONArray(raw)
+            val out = ArrayList<AutoSkipAiEntry>(arr.length())
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val sig = obj.optString("sig").trim()
+                if (sig.isEmpty()) continue
+                out.add(
+                    AutoSkipAiEntry(
+                        signature = sig,
+                        packageName = obj.optString("pkg").trim(),
+                        appLabel = obj.optString("app").trim(),
+                        titlePreview = obj.optString("title").trim(),
+                        createdAt = obj.optLong("at", 0L)
+                    )
+                )
+            }
+            out
+        }.getOrDefault(emptyList())
+    }
+
+    fun isAutoSkipAiWhitelisted(ctx: Context, signature: String): Boolean {
+        if (signature.isBlank()) return false
+        return getAutoSkipAiWhitelist(ctx).any { it.signature == signature }
+    }
+
+    fun addAutoSkipAiWhitelistEntry(ctx: Context, entry: AutoSkipAiEntry): Boolean {
+        if (entry.signature.isBlank()) return false
+        synchronized(repeatTrackerLock) {
+            val current = getAutoSkipAiWhitelist(ctx).toMutableList()
+            if (current.any { it.signature == entry.signature }) return false
+            current.add(0, entry)
+            while (current.size > MAX_AUTO_SKIP_WHITELIST) {
+                current.removeAt(current.lastIndex)
+            }
+            val arr = org.json.JSONArray()
+            current.forEach { e ->
+                arr.put(
+                    org.json.JSONObject()
+                        .put("sig", e.signature)
+                        .put("pkg", e.packageName)
+                        .put("app", e.appLabel)
+                        .put("title", e.titlePreview)
+                        .put("at", e.createdAt)
+                )
+            }
+            prefs(ctx).edit().putString(KEY_AUTO_SKIP_AI_WHITELIST, arr.toString()).apply()
+        }
+        PhantomSettingsBus.notifyChanged()
+        return true
+    }
+
+    fun removeAutoSkipAiWhitelistEntry(ctx: Context, signature: String): Boolean {
+        if (signature.isBlank()) return false
+        var removed = false
+        synchronized(repeatTrackerLock) {
+            val current = getAutoSkipAiWhitelist(ctx).toMutableList()
+            removed = current.removeAll { it.signature == signature }
+            if (removed) {
+                val arr = org.json.JSONArray()
+                current.forEach { e ->
+                    arr.put(
+                        org.json.JSONObject()
+                            .put("sig", e.signature)
+                            .put("pkg", e.packageName)
+                            .put("app", e.appLabel)
+                            .put("title", e.titlePreview)
+                            .put("at", e.createdAt)
+                    )
+                }
+                val editor = prefs(ctx).edit().putString(KEY_AUTO_SKIP_AI_WHITELIST, arr.toString())
+                // 同步清除該簽名的無產出計數，避免移出白名單後下一則通知立刻再次觸發
+                val tracker = readTimestampTrackerMap(
+                    prefs(ctx).getString(KEY_AUTO_SKIP_NO_MEMO_TRACKER, null),
+                    System.currentTimeMillis() - AUTO_SKIP_NO_MEMO_WINDOW_MS
+                )
+                if (tracker.remove(signature) != null) {
+                    editor.putString(KEY_AUTO_SKIP_NO_MEMO_TRACKER, serializeTimestampTrackerMap(tracker))
+                }
+                editor.apply()
+            }
+        }
+        if (removed) {
+            PhantomSettingsBus.notifyChanged()
+        }
+        return removed
+    }
+
+    private fun readTimestampTrackerMap(raw: String?, cutoffMs: Long): LinkedHashMap<String, MutableList<Long>> {
+        val map = LinkedHashMap<String, MutableList<Long>>()
+        if (raw.isNullOrBlank()) return map
+        runCatching {
+            val obj = org.json.JSONObject(raw)
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val arr = obj.optJSONArray(k) ?: continue
+                val tsList = mutableListOf<Long>()
+                for (i in 0 until arr.length()) {
+                    val ts = arr.optLong(i, 0L)
+                    if (ts >= cutoffMs) tsList.add(ts)
+                }
+                if (tsList.isNotEmpty()) {
+                    map[k] = tsList
+                }
+            }
+        }
+        return map
+    }
+
+    private fun trimTrackerMap(map: LinkedHashMap<String, MutableList<Long>>, maxSize: Int) {
+        if (map.size <= maxSize) return
+        val ordered = map.entries.sortedBy { it.value.maxOrNull() ?: 0L }
+        val toRemove = map.size - maxSize
+        for (i in 0 until toRemove) {
+            map.remove(ordered[i].key)
+        }
+    }
+
+    private fun serializeTimestampTrackerMap(map: Map<String, List<Long>>): String {
+        val obj = org.json.JSONObject()
+        map.forEach { (k, v) ->
+            val arr = org.json.JSONArray()
+            v.forEach { arr.put(it) }
+            obj.put(k, arr)
+        }
+        return obj.toString()
+    }
 }
 
 

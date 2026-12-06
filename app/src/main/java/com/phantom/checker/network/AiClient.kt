@@ -979,7 +979,8 @@ object AiClient {
         val content: String,
         val packageName: String = "",
         val appLabel: String = "",
-        val timestampMs: Long = System.currentTimeMillis()
+        val timestampMs: Long = System.currentTimeMillis(),
+        val isRepeat: Boolean = false
     )
 
     /** 取得目前 App 生效語系（#438 App 內設定優先於系統語系；跟隨系統時與 v4.2.0 一致）。 */
@@ -1083,9 +1084,11 @@ object AiClient {
             }
             if (isZhTw) {
                 base.appendLine("若訊息含值得備忘的資訊，請輸出 memo（繁體中文、40 字內、不含訊息原文照抄）、memo_type（\"todo\" 表示含明確行動或期限如繳費期限/取貨/會議/回診/待回覆事項；\"note\" 表示純資訊性備忘）與 todo_due（僅 memo_type=\"todo\" 時填寫：請從訊息時間線索如「明天 9 點」「週三晚」「10/28 前」「下週一到」結合現在時間推算出具體日期時間，以系統時區（預設 Asia/Taipei）解析為 \"yyyy-MM-dd HH:mm\"；若無任何時間線索或 memo_type=\"note\" 才留空字串 \"\"）；無須備忘則 memo=\"\"、memo_type=\"note\"、todo_due=\"\"。")
+                base.appendLine("若訊息標記為重複（repeat=\"true\" 或 <message_repeat>true</message_repeat>）或與既有記事／待辦／近期通知屬同一事件重複提醒，請務必回傳空 memo（memo=\"\"、memo_type=\"note\"、todo_due=\"\"）。")
             } else {
                 val langName = locale.getDisplayLanguage(Locale.ENGLISH).ifBlank { "English" }
                 base.appendLine("If the message contains noteworthy or actionable info, output memo (in $langName, within 60 words, concise summary without copying raw text verbatim), memo_type (\"todo\" for explicit actions or deadlines such as payment due, pickup, meetings, appointments, or replies; \"note\" for purely informational reminders), and todo_due (only when memo_type=\"todo\": resolve time clues like \"tomorrow 9am\", \"Wed evening\", \"by Oct 28\", or \"next Monday\" relative to the current time into \"yyyy-MM-dd HH:mm\" in the system timezone; otherwise \"\"). If no memo is needed, output memo=\"\", memo_type=\"note\", todo_due=\"\".")
+                base.appendLine("If a message is marked as a repeat (repeat=\"true\" or <message_repeat>true</message_repeat>) or duplicates an existing note/todo or recent notification for the same event, always return an empty memo (memo=\"\", memo_type=\"note\", todo_due=\"\").")
             }
             val activeMemoRules = memoRules.filter { it.isEnabled && MemoRuleEngine.isValid(it) }.sortedBy { it.id }.take(10)
             if (activeMemoRules.isNotEmpty()) {
@@ -1202,7 +1205,8 @@ object AiClient {
         memoRules: List<MemoRuleEntity> = emptyList(),
         packageName: String = "",
         appLabel: String = "",
-        timestampMs: Long = System.currentTimeMillis()
+        timestampMs: Long = System.currentTimeMillis(),
+        isRepeat: Boolean = false
     ): AiAnalysisResult? = withContext(Dispatchers.IO) {
         val activeTags = if (enableAutoTag) tags.filter { it.isAiManaged }.sortedBy { it.id } else emptyList()
         val activeRules = rules.filter { it.isEnabled }.sortedBy { it.id }.take(20)
@@ -1224,7 +1228,7 @@ object AiClient {
             ""
         }
         val localeTag = resolveLocaleTag()
-        val cacheKey = sha256("$content|lang=$localeTag|autoTag=$enableAutoTag|autoMemo=$autoMemo|memoV4=${if (autoMemo) 1 else 0}|$tagSig|$ruleSig|$memoRuleSig$antiFraudVerSig")
+        val cacheKey = sha256("$content|lang=$localeTag|autoTag=$enableAutoTag|autoMemo=$autoMemo|memoV4=${if (autoMemo) 1 else 0}|repeat=$isRepeat|$tagSig|$ruleSig|$memoRuleSig$antiFraudVerSig")
         if (!bypassCache) {
             synchronized(riskCache) {
                 val cached = riskCache.get(cacheKey)
@@ -1308,11 +1312,12 @@ object AiClient {
         }
 
         suspend fun callOnce(targetModel: String, targetContent: String, maxTok: Int): AiAnalysisResult? {
+            val repeatTag = if (isRepeat) "\n<message_repeat>true</message_repeat>" else ""
             val baseMsgs = listOf(
                 ChatMessage("system", systemPrompt),
                 ChatMessage(
                     "user",
-                    "<message_sender>$safeSender</message_sender>\n<message_content>$targetContent</message_content>"
+                    "<message_sender>$safeSender</message_sender>$repeatTag\n<message_content>$targetContent</message_content>"
                 )
             )
             val text = sendChat(targetModel, baseMsgs, maxTok) ?: return null
@@ -1512,7 +1517,8 @@ object AiClient {
                     memoRules = memoRules,
                     packageName = single.packageName,
                     appLabel = single.appLabel,
-                    timestampMs = single.timestampMs
+                    timestampMs = single.timestampMs,
+                    isRepeat = single.isRepeat
                 )
                 BatchAnalysisOutcome.Success(if (res != null) mapOf(single.messageId to res) else emptyMap())
             } catch (e: CancellationException) {
@@ -1582,7 +1588,8 @@ object AiClient {
                     batchItems.forEach { item ->
                         val sanitized = sanitizeForPrompt(item.content)
                         val bodyText = if (maxCharsPerItem != null) sanitized.take(maxCharsPerItem) else sanitized
-                        appendLine("<msg id=\"${item.messageId}\">")
+                        val repeatAttr = if (item.isRepeat) " repeat=\"true\"" else ""
+                        appendLine("<msg id=\"${item.messageId}\"$repeatAttr>")
                         appendLine("<message_sender>${sanitizeForPrompt(item.sender)}</message_sender>")
                         appendLine("<message_content>$bodyText</message_content>")
                         appendLine("</msg>")

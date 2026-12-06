@@ -3544,4 +3544,23 @@
     <!-- #691 Scheduled Actions Run Now -->
     <string name="scheduled_run_now_btn">立即執行</string>
     <string name="scheduled_run_now_toast">已排入立即執行「%1$s」</string>
+    <!-- #696 重複通知去重、手動排除 App 與自動不分析白名單 -->
+    <string name="memo_exclude_app_btn">排除此 App（不再自動記事／待辦）</string>
+    <string name="memo_reinclude_app_btn">已排除此 App・點此加回</string>
+    <string name="memo_exclude_app_added_toast">已排除「%1$s」不再自動記事／待辦</string>
+    <string name="memo_exclude_app_removed_toast">已將「%1$s」加回自動記事／待辦</string>
+    <string name="memo_exclude_app_picker_btn">排除 App</string>
+    <string name="memo_exclude_app_picker_title">手動排除 App（不再自動記事／待辦）</string>
+    <string name="memo_exclude_app_picker_empty">尚無近期通知 App 可供選擇。</string>
+    <string name="memo_exclude_app_action_exclude">排除</string>
+    <string name="memo_exclude_app_action_reinclude">加回</string>
+    <string name="auto_skip_whitelist_section_title">自動不分析白名單（%1$d）</string>
+    <string name="auto_skip_whitelist_section_desc">反覆出現且未產生新記事／待辦的通知會自動跳過 AI 分析以節省 token（訊息歷史仍照常保存）。</string>
+    <string name="auto_skip_whitelist_empty">尚無自動跳過分析的通知。</string>
+    <string name="auto_skip_whitelist_remove_btn">加回分析</string>
+    <string name="auto_skip_whitelist_removed_toast">已將「%1$s」加回 AI 分析</string>
+    <string name="auto_skip_notif_channel_name">自動不分析白名單通知</string>
+    <string name="auto_skip_notif_title">已自動加入不分析白名單</string>
+    <string name="auto_skip_notif_body">「%1$s・%2$s」7 天內重複 3 次以上且皆無新記事／待辦，之後將自動跳過 AI 分析以節省 token（訊息歷史仍保留）。</string>
+    <string name="auto_skip_notif_undo_action">復原</string>
 </resources>
