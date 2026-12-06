@@ -3,6 +3,32 @@
 本專案遵循 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/) 格式，並採用語意化版本控制。
 This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses Semantic Versioning.
 
+## [6.2.0] - 2026-12-06
+
+> **測試版（pre-release）**：本版為 v6.2.0 測試版，僅供實機驗收，尚未升格為正式版；`releases/latest` 仍指向 v6.0.3。v6.1.0 維持 prerelease 不升格，由本版驗證通過後直接升格 stable。實測通過後於同一 tag 取消 pre-release 升格，不另打 tag。
+> **Beta notice**: this is a pre-release for device verification only; `releases/latest` still points at v6.0.3 until the release is promoted on the same tag. v6.1.0 stays a pre-release; this version is promoted directly once verified.
+
+- **Tag 範圍**：[`v6.1.0...v6.2.0`](https://github.com/eric11yothelast-Hwanshen/PhantomCheck/compare/v6.1.0...v6.2.0)（`versionCode = 76`、`versionName = "6.2.0"`；桌面端 `desktopVersion = "0.13.4"` 不變）
+- **發佈資產**：簽章 `app-release.apk`、`PhantomCheckDesktop-0.13.4-setup.exe`，並附 `.sha256` 校驗檔。
+- **Tag Compare**: `versionCode = 76`, `versionName = "6.2.0"`, Desktop `desktopVersion = "0.13.4"` unchanged.
+- **Release Assets**: signed `app-release.apk` and `PhantomCheckDesktop-0.13.4-setup.exe`, plus `.sha256` checksums.
+
+### 修復（排程任務）
+- **排程結果模式透明化與輸出預算放寬（#695）**：每則排程結果尾端明確標示本次執行模式——聯網成功保留來源行，因聯網關閉／省 token／grounded 失敗而降級時標示「📴 本機模式（原因）」，原因取自 grounded 查詢的實際錯誤；排程表摘要同步標示模式。聯網系統提示上限 280→500 字、輸出 token 360→600，本機輸出 300→420（省 token 模式 180 不變），任務描述儲存上限 500→2000 字，長指令不再被截斷。本機路徑新增「先直接回答任務本體，本機資料僅為輔助」導向，避免答非所問。
+
+### 新增（通知治理）
+- **重複通知去重與不分析白名單（#696）**：通知經正規化（NFKC＋去標點＋數字變異歸一）後以「套件＋標題／內容」簽名建立 72 小時滾動窗，重複命中時訊息歷史照常收錄，但自動記事與待辦直接跳過；自動待辦／記事語意去重閾值 0.9→0.82 並改用事件實體（日期＋時間＋地點／房號）比對，同事件不同措辭合併、近重複改為更新既有待辦。規則面板與訊息詳情新增「排除此 App」一鍵入口（可一鍵加回）。同一簽名 7 天內反覆出現且從未產生新記事／待辦時，自動加入「不分析白名單」（存於本機偏好、有界清單、Room schema 不動），此後完全跳過 AI 分析（零 token），加入時發系統通知並提供復原動作，規則面板可檢視與移除。
+
+### 變更（介面）
+- **本機行事曆收合入口移位（#697）**：收合狀態的日曆入口條移入搜尋列中間空位（搜尋框與規則按鈕之間），只顯示緊湊入口（📅＋日曆數），點擊展開行為與展開後內容位置完全不變；窄幅（< 360dp）或 fontScale ≥ 1.3 自動退回 FlowRow，無障礙與 onboarding 邊界零變動。
+- **底部分頁列水滴氣泡再調（#698）**：水滴高度 38→42dp（精簡模式 31→34dp）、水平 inset 22→28dp，視覺上更高更窄；液態變形、彈簧動畫、拖曳與點擊行為零改動。
+
+### English
+- **Fixed (scheduled tasks) — Transparent run mode and wider output budget (#695)**: every scheduled result now states how it ran — a grounded answer keeps its source line, while fallbacks caused by disabled networking, token saving or a grounded failure are marked "📴 local mode (reason)" using the real error from the grounded query, and the schedule digest mirrors the mode. Grounded system prompt 280→500 characters, output tokens 360→600, local tokens 300→420 (token saver stays 180), stored task prompt 500→2000 characters so long instructions are no longer truncated. The local path also instructs the model to answer the task itself first, using local data only as support.
+- **Added (notification governance) — Repeat de-duplication and a no-analysis allowlist (#696)**: notifications are normalised (NFKC, punctuation stripped, numeric variants unified) into a package + title/content signature with a 72-hour rolling window; repeats are still stored in history but skipped for automatic notes and to-dos. Semantic de-duplication for auto notes/to-dos drops from 0.9 to 0.82 and prefers event entities (date + time + place/room), merging differently worded notifications of the same event and updating an existing to-do instead of creating a duplicate. The rules panel and message detail gain a one-tap "exclude this app" action that can be reverted. A signature that recurs three or more times in seven days without ever producing a new note or to-do is added to a local no-analysis allowlist (bounded preference list, Room schema untouched) and skips AI analysis entirely at zero token cost, with a system notification carrying an undo action and full visibility in the rules panel.
+- **Changed (UI) — Local calendar entry moved (#697)**: the collapsed calendar entry strip now sits in the empty middle slot of the search row (between the search pill and the rules button) and shows only a compact 📅 + count; tapping expands exactly as before and the expanded content stays in place. Narrow widths (< 360dp) or fontScale ≥ 1.3 fall back to a FlowRow, and accessibility and onboarding bounds are unchanged.
+- **Changed (UI) — Navigation droplet retuned (#698)**: the selected-tab droplet is 42dp tall (34dp compact) with a 28dp horizontal inset, reading taller and narrower; the liquid stretch, spring animation, drag and tap behaviour are untouched.
+
 ## [6.1.0] - 2026-12-06
 
 > **測試版（pre-release）**：本版為 v6.1.0 測試版，僅供實機驗收，尚未升格為正式版；`releases/latest` 仍指向 v6.0.3。實測通過後於同一 tag 取消 pre-release 升格，不另打 tag。

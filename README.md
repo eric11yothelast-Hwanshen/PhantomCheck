@@ -51,6 +51,14 @@ Before use, please read the [Privacy Policy (PRIVACY.md)](PRIVACY.md) and [Discl
 
 For the complete changelog, see [CHANGELOG.md](CHANGELOG.md).
 
+### v6.2.0 Release Highlights (versionCode 76, Desktop 0.13.4, 2026-12-06)
+
+- **Transparent Scheduled Results & Wider Budget (#695)**: every scheduled result now marks how it ran — grounded answers keep their source line, while fallbacks show "📴 local mode (reason)" with the real grounded error; the schedule digest mirrors it. Grounded prompt 280→500 characters, output tokens 360→600, local 300→420, and stored task prompts 500→2000 characters so long instructions are never truncated; the local path answers the task itself first.
+- **Repeat Notification Governance (#696)**: normalised signatures with a 72-hour window keep repeated notifications in history but stop them from creating duplicate notes/to-dos; semantic de-duplication drops to 0.82 and prefers event entities (date + time + place), updating an existing to-do instead of adding one. One-tap "exclude this app" (reversible) is in the rules panel and message detail, and signatures that keep repeating without producing new items enter a zero-token no-analysis allowlist with an undoable system notification.
+- **Local Calendar Entry Moved (#697)**: the collapsed calendar strip now fills the empty middle slot of the search row and shows a compact 📅 + count; expanding behaves exactly as before, with a FlowRow fallback on narrow widths or large font scales.
+- **Navigation Droplet Retuned (#698)**: the selected-tab droplet is 42dp tall with a 28dp inset — taller and narrower — while the liquid stretch and spring feel are untouched.
+- **中文摘要**：排程結果尾端標示聯網（含來源）或本機模式（含降級原因），輸出預算與任務字數上限放寬，本機路徑改為直答任務本體；重複通知以 72 小時簽名窗去重、語意去重改以事件實體比對並更新既有待辦、新增一鍵排除 App 與零 token 自動不分析白名單（加入時通知可復原）；本機行事曆收合入口移入搜尋列中間空位；底部水滴氣泡改為 42dp 高、28dp inset。本版 `versionCode` 76、`versionName` 6.2.0、桌面端維持 `0.13.4`，為測試版（pre-release），v6.1.0 維持 prerelease。
+
 ### v6.1.0 Release Highlights (versionCode 75, Desktop 0.13.4, 2026-12-06)
 
 - **Scheduled Results Always Reach the Proactive Chatroom (#686)**: scheduled-task output is now written into the proactive chatroom even when the daily push cap is spent or Do-Not-Disturb is active — the cap and DND only gate notifications. Each schedule row gains a "view result" shortcut and result messages carry a "run now" action, with milestone keys preventing same-day re-runs from being de-duplicated away.
