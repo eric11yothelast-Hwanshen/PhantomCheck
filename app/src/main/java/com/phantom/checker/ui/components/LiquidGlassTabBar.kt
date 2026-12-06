@@ -53,6 +53,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
 private const val MAX_INDEX_VELOCITY = 24f
+// #690：縮小底部分頁列液態水滴氣泡尺寸（區域常數，不動 PhantomMotion 共用常數）
+private val NavBarDropletInsetDp = 22.dp
+private val NavBarDropletMinWidthDp = 32.dp
+private val NavBarDropletHeightDp = 38.dp
+private val NavBarDropletCompactHeightDp = 31.dp
 
 private fun Float.finiteOr(fallback: Float): Float = if (isFinite()) this else fallback
 
@@ -146,10 +151,10 @@ fun LiquidGlassTabBar(
             val rawVelocity = if (isDragging) dragVelocityIndex else animatedIndex.velocity
             val velocity = rawVelocity.finiteOr(0f).coerceIn(-MAX_INDEX_VELOCITY, MAX_INDEX_VELOCITY)
             val centerX = canvasTabWidthPx * (index + 0.5f)
-            // N5：5 項指示器寬度＝itemWidth − 16dp、高 32dp（保留水滴液態變形）
-            val insetPx = PhantomMotion.NavIndicatorHorizontalInsetDp.toPx()
-            val baseWidth = (canvasTabWidthPx - insetPx).coerceAtLeast(36.dp.toPx())
-            val baseHeight = (if (compact) 36.dp else 44.dp).toPx()
+            // #690：縮小水滴氣泡尺寸（寬＝tabWidth − 22dp、下限 32dp；高 38dp / compact 31dp），保留液態變形與 spring
+            val insetPx = NavBarDropletInsetDp.toPx()
+            val baseWidth = (canvasTabWidthPx - insetPx).coerceAtLeast(NavBarDropletMinWidthDp.toPx())
+            val baseHeight = (if (compact) NavBarDropletCompactHeightDp else NavBarDropletHeightDp).toPx()
             // 液態變形：移動速度越快，水滴沿移動方向拉得越長、高度越扁（Bézier 控制點隨之變形）
             val stretch = min(0.38f, abs(velocity) / 6f).finiteOr(0f).coerceIn(0f, 0.38f)
             val halfWidth = baseWidth * (1f + stretch) / 2f
