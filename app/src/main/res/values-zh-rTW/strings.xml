@@ -3476,4 +3476,31 @@
     <string name="health_source_loading">正在掃描近 30 日健康來源…</string>
     <string name="health_source_empty">近 30 日尚無可辨識的單一來源 App。</string>
     <string name="health_source_multisource_hint">ℹ️ 偵測到多個健康來源：自動模式下熱量／心率可能多來源相加，點此指定單一偏好來源以對齊原廠數據。</string>
+    <!-- #688 Notes & Todos Batch Management -->
+    <string name="batch_select_item_cd">選取項目 %1$s</string>
+    <string name="batch_selected_count">已選 %1$d 項</string>
+    <string name="batch_select_all">全選</string>
+    <string name="batch_select_limit_reached">單次最多可選取 %1$d 項</string>
+    <string name="batch_note_color">換顏色</string>
+    <string name="batch_note_tag">加標籤</string>
+    <string name="batch_delete_notes_title">刪除 %1$d 則記事？</string>
+    <string name="batch_delete_notes_msg">確定刪除已選取的 %1$d 則記事？刪除後無法復原。</string>
+    <string name="batch_delete_notes_with_auto_msg">確定刪除已選取的 %1$d 則記事（含 %2$d 則自動記事）？關聯的訊息標籤亦會一併清除，刪除後無法復原。</string>
+    <string name="batch_notes_deleted_toast">已刪除 %1$d 則記事</string>
+    <string name="batch_notes_pinned_toast">已置頂 %1$d 則記事</string>
+    <string name="batch_notes_unpinned_toast">已取消置頂 %1$d 則記事</string>
+    <string name="batch_color_notes_title">為 %1$d 則記事換顏色</string>
+    <string name="batch_notes_color_updated_toast">已更新 %1$d 則記事顏色</string>
+    <string name="batch_tag_notes_title">為 %1$d 則記事加標籤</string>
+    <string name="batch_tag_notes_empty">目前尚無標籤，請先至設定建立標籤。</string>
+    <string name="batch_notes_tagged_toast">已為 %1$d 則記事加上標籤「%2$s」</string>
+    <string name="batch_todo_mark_done">標記完成</string>
+    <string name="batch_todo_mark_undone">取消完成</string>
+    <string name="batch_todo_postpone_1d">延後一天</string>
+    <string name="batch_delete_todos_title">刪除 %1$d 筆待辦？</string>
+    <string name="batch_delete_todos_msg">確定刪除已選取的 %1$d 筆待辦並取消提醒？刪除後無法復原。</string>
+    <string name="batch_todos_deleted_toast">已刪除 %1$d 筆待辦</string>
+    <string name="batch_todos_completed_toast">已將 %1$d 筆待辦標記為完成</string>
+    <string name="batch_todos_reopened_toast">已將 %1$d 筆待辦取消完成</string>
+    <string name="batch_todos_postponed_toast">已將 %1$d 筆待辦延後一天</string>
 </resources>

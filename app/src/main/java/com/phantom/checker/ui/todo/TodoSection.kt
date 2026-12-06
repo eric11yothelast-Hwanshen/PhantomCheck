@@ -6,6 +6,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -82,6 +85,7 @@ internal enum class TodoFilterMode(@StringRes val labelRes: Int) {
  * #242 待辦事項單列（展開清單與收合精簡顯示共用）。
  * 到期資訊依智慧排序結果渲染：未逾期近者在上、已逾期下移、已完成殿後。
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun NotesTodoRow(
     todo: TodoEntity,
@@ -92,7 +96,11 @@ internal fun NotesTodoRow(
     onEdit: (TodoEntity) -> Unit,
     onDelete: (TodoEntity) -> Unit,
     onComplete: (TodoEntity, Boolean) -> Unit,
-    onOpenMessageDetail: (Long) -> Unit
+    onOpenMessageDetail: (Long) -> Unit,
+    selectionMode: Boolean = false,
+    isSelected: Boolean = false,
+    onToggleSelect: (() -> Unit)? = null,
+    onEnterSelection: (() -> Unit)? = null
 ) {
     val ctx = LocalContext.current
     val isOverdue = !todo.isDone && todo.dueAt < now
@@ -111,25 +119,62 @@ internal fun NotesTodoRow(
     val overdueColor = MaterialTheme.colorScheme.warning
 
     val doneAlpha by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (todo.isDone) 0.62f else 1f,
+        targetValue = if (todo.isDone && !selectionMode) 0.62f else 1f,
         animationSpec = androidx.compose.animation.core.tween(200),
         label = "todoDoneAlpha"
     )
+    val selectCd = stringResource(R.string.batch_select_item_cd, todo.title)
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .then(
+                if (selectionMode && isSelected) {
+                    Modifier.background(
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                        androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
+                    )
+                } else {
+                    Modifier
+                }
+            )
             .pressableScale(0.98f)
             .graphicsLayer { alpha = doneAlpha }
-            .clickable { onEdit(todo) }
+            .combinedClickable(
+                onClick = {
+                    if (selectionMode) {
+                        onToggleSelect?.invoke()
+                    } else {
+                        onEdit(todo)
+                    }
+                },
+                onLongClick = {
+                    if (!selectionMode) {
+                        onEnterSelection?.invoke()
+                    }
+                }
+            )
             .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // #605 收緊左側佔位（視覺 20dp、觸控 24dp）與優先級黃點，把寬度還給標題
-        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 24.dp) {
-            Checkbox(
-                checked = todo.isDone,
-                onCheckedChange = { checked -> onComplete(todo, checked) }
-            )
+        if (selectionMode) {
+            Box(
+                modifier = Modifier.size(48.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Checkbox(
+                    checked = isSelected,
+                    onCheckedChange = { onToggleSelect?.invoke() },
+                    modifier = Modifier.semantics { contentDescription = selectCd }
+                )
+            }
+        } else {
+            // #605 收緊左側佔位（視覺 20dp、觸控 24dp）與優先級黃點，把寬度還給標題
+            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 24.dp) {
+                Checkbox(
+                    checked = todo.isDone,
+                    onCheckedChange = { checked -> onComplete(todo, checked) }
+                )
+            }
         }
         Box(
             modifier = Modifier
@@ -192,40 +237,42 @@ internal fun NotesTodoRow(
                 )
             }
         }
-        if (todo.relatedMessageId != null) {
+        if (!selectionMode) {
+            if (todo.relatedMessageId != null) {
+                IconButton(
+                    onClick = { onOpenMessageDetail(todo.relatedMessageId) },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Info,
+                        contentDescription = stringResource(R.string.notes_s_7f4858),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
             IconButton(
-                onClick = { onOpenMessageDetail(todo.relatedMessageId) },
+                onClick = { onEdit(todo) },
                 modifier = Modifier.size(36.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Default.Info,
-                    contentDescription = stringResource(R.string.notes_s_7f4858),
-                    tint = MaterialTheme.colorScheme.primary,
+                    imageVector = Icons.Default.Edit,
+                    contentDescription = stringResource(R.string.todo_s_f2ddea),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
                 )
             }
-        }
-        IconButton(
-            onClick = { onEdit(todo) },
-            modifier = Modifier.size(36.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Default.Edit,
-                contentDescription = stringResource(R.string.todo_s_f2ddea),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp)
-            )
-        }
-        IconButton(
-            onClick = { onDelete(todo) },
-            modifier = Modifier.size(36.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Default.Delete,
-                contentDescription = stringResource(R.string.chat_s_ae9e5f),
-                tint = MaterialTheme.colorScheme.error,
-                modifier = Modifier.size(18.dp)
-            )
+            IconButton(
+                onClick = { onDelete(todo) },
+                modifier = Modifier.size(36.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Delete,
+                    contentDescription = stringResource(R.string.chat_s_ae9e5f),
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }

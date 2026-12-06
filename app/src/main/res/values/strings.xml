@@ -3476,4 +3476,31 @@
     <string name="health_source_loading">Scanning recent health data sources…</string>
     <string name="health_source_empty">No individual app sources found in the last 30 days.</string>
     <string name="health_source_multisource_hint">ℹ️ Multiple health sources detected in Auto mode. Calories/heart rate may be summed across sources — tap to pick a single preferred source.</string>
+    <!-- #688 Notes & Todos Batch Management -->
+    <string name="batch_select_item_cd">Select item %1$s</string>
+    <string name="batch_selected_count">%1$d selected</string>
+    <string name="batch_select_all">Select all</string>
+    <string name="batch_select_limit_reached">You can select up to %1$d items at a time</string>
+    <string name="batch_note_color">Color</string>
+    <string name="batch_note_tag">Add tag</string>
+    <string name="batch_delete_notes_title">Delete %1$d notes?</string>
+    <string name="batch_delete_notes_msg">Delete %1$d selected notes? This cannot be undone.</string>
+    <string name="batch_delete_notes_with_auto_msg">Delete %1$d selected notes (including %2$d auto-generated notes)? Related tag links will also be cleared and this cannot be undone.</string>
+    <string name="batch_notes_deleted_toast">Deleted %1$d notes</string>
+    <string name="batch_notes_pinned_toast">Pinned %1$d notes</string>
+    <string name="batch_notes_unpinned_toast">Unpinned %1$d notes</string>
+    <string name="batch_color_notes_title">Set color for %1$d notes</string>
+    <string name="batch_notes_color_updated_toast">Updated color for %1$d notes</string>
+    <string name="batch_tag_notes_title">Add tag to %1$d notes</string>
+    <string name="batch_tag_notes_empty">No tags yet. Create tags in Settings first.</string>
+    <string name="batch_notes_tagged_toast">Added tag "%2$s" to %1$d notes</string>
+    <string name="batch_todo_mark_done">Mark done</string>
+    <string name="batch_todo_mark_undone">Mark pending</string>
+    <string name="batch_todo_postpone_1d">Postpone +1d</string>
+    <string name="batch_delete_todos_title">Delete %1$d todos?</string>
+    <string name="batch_delete_todos_msg">Delete %1$d selected todos and cancel their reminders? This cannot be undone.</string>
+    <string name="batch_todos_deleted_toast">Deleted %1$d todos</string>
+    <string name="batch_todos_completed_toast">Marked %1$d todos done</string>
+    <string name="batch_todos_reopened_toast">Reopened %1$d todos</string>
+    <string name="batch_todos_postponed_toast">Postponed %1$d todos by 1 day</string>
 </resources>

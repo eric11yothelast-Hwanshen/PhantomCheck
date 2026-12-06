@@ -1295,6 +1295,42 @@ interface TodoDao {
 
     @Query("DELETE FROM todos WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    @Query("SELECT * FROM todos WHERE id IN (:ids)")
+    suspend fun byIdsChunk(ids: List<Long>): List<TodoEntity>
+
+    @Transaction
+    suspend fun byIds(ids: List<Long>): List<TodoEntity> {
+        if (ids.isEmpty()) return emptyList()
+        return ids.chunked(500).flatMap { byIdsChunk(it) }
+    }
+
+    @Query("DELETE FROM todos WHERE id IN (:ids)")
+    suspend fun deleteByIdsChunk(ids: List<Long>)
+
+    @Transaction
+    suspend fun deleteByIds(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        ids.chunked(500).forEach { deleteByIdsChunk(it) }
+    }
+
+    @Query("UPDATE todos SET isDone = :done, completedAt = :completedAt WHERE id IN (:ids)")
+    suspend fun setDoneByIdsChunk(ids: List<Long>, done: Boolean, completedAt: Long?)
+
+    @Transaction
+    suspend fun setDoneByIds(ids: List<Long>, done: Boolean, completedAt: Long?) {
+        if (ids.isEmpty()) return
+        ids.chunked(500).forEach { setDoneByIdsChunk(it, done, completedAt) }
+    }
+
+    @Query("UPDATE todos SET dueAt = dueAt + :deltaMs WHERE id IN (:ids)")
+    suspend fun postponeDueAtByIdsChunk(ids: List<Long>, deltaMs: Long)
+
+    @Transaction
+    suspend fun postponeDueAtByIds(ids: List<Long>, deltaMs: Long) {
+        if (ids.isEmpty()) return
+        ids.chunked(500).forEach { postponeDueAtByIdsChunk(it, deltaMs) }
+    }
 }
 
 @Entity(tableName = "pending_ai_analysis")
@@ -1414,6 +1450,33 @@ interface NoteDao {
 
     @Query("DELETE FROM notes WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM notes WHERE id IN (:ids)")
+    suspend fun deleteByIdsChunk(ids: List<Long>)
+
+    @Transaction
+    suspend fun deleteByIds(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        ids.chunked(500).forEach { deleteByIdsChunk(it) }
+    }
+
+    @Query("UPDATE notes SET pinned = :pinned, updatedAt = :updatedAt WHERE id IN (:ids)")
+    suspend fun setPinnedByIdsChunk(ids: List<Long>, pinned: Boolean, updatedAt: Long)
+
+    @Transaction
+    suspend fun setPinnedByIds(ids: List<Long>, pinned: Boolean, updatedAt: Long) {
+        if (ids.isEmpty()) return
+        ids.chunked(500).forEach { setPinnedByIdsChunk(it, pinned, updatedAt) }
+    }
+
+    @Query("UPDATE notes SET colorHex = :colorHex, updatedAt = :updatedAt WHERE id IN (:ids)")
+    suspend fun setColorByIdsChunk(ids: List<Long>, colorHex: String?, updatedAt: Long)
+
+    @Transaction
+    suspend fun setColorByIds(ids: List<Long>, colorHex: String?, updatedAt: Long) {
+        if (ids.isEmpty()) return
+        ids.chunked(500).forEach { setColorByIdsChunk(it, colorHex, updatedAt) }
+    }
 }
 
 @Dao

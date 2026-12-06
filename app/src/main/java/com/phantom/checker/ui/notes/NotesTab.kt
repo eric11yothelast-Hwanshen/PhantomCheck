@@ -20,8 +20,12 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.material3.Checkbox
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -192,6 +196,7 @@ private val TuneIcon: ImageVector by lazy {
  * 並以 contentMaxLines 限制內文行數讓焦點卡保持易讀。
  */
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun NoteCardItem(
     note: NoteEntity,
@@ -204,7 +209,11 @@ internal fun NoteCardItem(
     onEdit: (NoteEntity) -> Unit,
     onDelete: (NoteEntity) -> Unit,
     onTogglePin: (NoteEntity) -> Unit,
-    onAutoNoteLongPress: (NoteEntity) -> Unit
+    onAutoNoteLongPress: (NoteEntity) -> Unit,
+    selectionMode: Boolean = false,
+    isSelected: Boolean = false,
+    onToggleSelect: (() -> Unit)? = null,
+    onEnterSelection: (() -> Unit)? = null
 ) {
     val ctx = LocalContext.current
     val accentColor = remember(note.colorHex) {
@@ -221,8 +230,32 @@ internal fun NoteCardItem(
         modifier = Modifier
             .then(if (overlapOpaque) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
             .then(
-                if (isAuto) {
-                    Modifier.combinedClickable(
+                if (!overlapOpaque && selectionMode && isSelected) {
+                    Modifier.border(
+                        width = 1.5.dp,
+                        color = MaterialTheme.colorScheme.primary,
+                        shape = RoundedCornerShape(18.dp)
+                    )
+                } else {
+                    Modifier
+                }
+            )
+            .then(
+                when {
+                    !overlapOpaque && selectionMode -> Modifier.clickable {
+                        onToggleSelect?.invoke()
+                    }
+                    !overlapOpaque && onEnterSelection != null -> Modifier.combinedClickable(
+                        onClick = {
+                            if (isAuto && note.relatedMessageId != null) {
+                                onOpenMessageDetail(note.relatedMessageId)
+                            } else {
+                                onEdit(note)
+                            }
+                        },
+                        onLongClick = { onEnterSelection() }
+                    )
+                    isAuto -> Modifier.combinedClickable(
                         onClick = {
                             if (onToggleExpand != null) {
                                 // #604 堆疊模式：點擊卡片＝展開／收合全文；來源訊息改由標籤列 chip 跳轉。
@@ -235,8 +268,7 @@ internal fun NoteCardItem(
                         },
                         onLongClick = { onAutoNoteLongPress(note) }
                     )
-                } else {
-                    Modifier.clickable {
+                    else -> Modifier.clickable {
                         if (onToggleExpand != null) onToggleExpand() else onEdit(note)
                     }
                 }
@@ -431,10 +463,23 @@ internal fun NoteCardItem(
                 }
             }
         } else {
+            val noteSelectCd = stringResource(R.string.batch_select_item_cd, note.content.take(24))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Top
             ) {
+                if (selectionMode) {
+                    Box(
+                        modifier = Modifier.size(48.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Checkbox(
+                            checked = isSelected,
+                            onCheckedChange = { onToggleSelect?.invoke() },
+                            modifier = Modifier.semantics { contentDescription = noteSelectCd }
+                        )
+                    }
+                }
                 if (accentColor != null) {
                     Box(
                         modifier = Modifier
@@ -507,16 +552,18 @@ internal fun NoteCardItem(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Column(horizontalAlignment = Alignment.End) {
-                    TextButton(onClick = { onTogglePin(note) }) {
-                        Text(if (note.pinned) stringResource(R.string.common_unpin) else stringResource(R.string.common_pin))
-                    }
-                    Row {
-                        TextButton(onClick = { onEdit(note) }) {
-                            Text(stringResource(R.string.common_edit))
+                if (!selectionMode) {
+                    Column(horizontalAlignment = Alignment.End) {
+                        TextButton(onClick = { onTogglePin(note) }) {
+                            Text(if (note.pinned) stringResource(R.string.common_unpin) else stringResource(R.string.common_pin))
                         }
-                        TextButton(onClick = { onDelete(note) }) {
-                            Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error)
+                        Row {
+                            TextButton(onClick = { onEdit(note) }) {
+                                Text(stringResource(R.string.common_edit))
+                            }
+                            TextButton(onClick = { onDelete(note) }) {
+                                Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error)
+                            }
                         }
                     }
                 }
@@ -563,6 +610,257 @@ internal fun NotesTab(
     var neverMemoFallbackNote by remember { mutableStateOf<NoteEntity?>(null) }
     var pendingDeleteTodo by remember { mutableStateOf<TodoEntity?>(null) }
     var pendingDeleteNote by remember { mutableStateOf<NoteEntity?>(null) }
+
+    // #688 記事／待辦批量多選狀態（上限 100；記事僅 LIST 模式支援，CENTER 堆疊零改動）
+    val maxBatchSelection = 100
+    var selectedNoteIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var selectedTodoIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var showBatchDeleteNotesConfirm by remember { mutableStateOf(false) }
+    var showBatchColorNotesDialog by remember { mutableStateOf(false) }
+    var showBatchTagNotesDialog by remember { mutableStateOf(false) }
+    var batchTagOptions by remember { mutableStateOf<List<com.phantom.checker.data.TagEntity>>(emptyList()) }
+    var showBatchDeleteTodosConfirm by remember { mutableStateOf(false) }
+
+    val toggleNoteSelection: (Long) -> Unit = { id ->
+        selectedNoteIds = if (id in selectedNoteIds) {
+            selectedNoteIds - id
+        } else if (selectedNoteIds.size >= maxBatchSelection) {
+            onShowMessage(resCtx.getString(R.string.batch_select_limit_reached, maxBatchSelection))
+            selectedNoteIds
+        } else {
+            selectedNoteIds + id
+        }
+    }
+    val toggleTodoSelection: (Long) -> Unit = { id ->
+        selectedTodoIds = if (id in selectedTodoIds) {
+            selectedTodoIds - id
+        } else if (selectedTodoIds.size >= maxBatchSelection) {
+            onShowMessage(resCtx.getString(R.string.batch_select_limit_reached, maxBatchSelection))
+            selectedTodoIds
+        } else {
+            selectedTodoIds + id
+        }
+    }
+
+    LaunchedEffect(notes) {
+        if (selectedNoteIds.isNotEmpty()) {
+            val validIds = notes.mapTo(HashSet()) { it.id }
+            selectedNoteIds = selectedNoteIds.intersect(validIds)
+        }
+    }
+    LaunchedEffect(todos) {
+        if (selectedTodoIds.isNotEmpty()) {
+            val validIds = todos.mapTo(HashSet()) { it.id }
+            selectedTodoIds = selectedTodoIds.intersect(validIds)
+        }
+    }
+    BackHandler(enabled = selectedNoteIds.isNotEmpty()) { selectedNoteIds = emptySet() }
+    BackHandler(enabled = selectedTodoIds.isNotEmpty()) { selectedTodoIds = emptySet() }
+
+    if (showBatchDeleteNotesConfirm && selectedNoteIds.isNotEmpty()) {
+        val targetNotes = notes.filter { it.id in selectedNoteIds }
+        val autoCount = targetNotes.count { it.source == NoteEntity.SOURCE_AUTO }
+        AlertDialog(
+            onDismissRequest = { showBatchDeleteNotesConfirm = false },
+            title = { Text(stringResource(R.string.batch_delete_notes_title, targetNotes.size)) },
+            text = {
+                Text(
+                    if (autoCount > 0) {
+                        stringResource(R.string.batch_delete_notes_with_auto_msg, targetNotes.size, autoCount)
+                    } else {
+                        stringResource(R.string.batch_delete_notes_msg, targetNotes.size)
+                    }
+                )
+            },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    onClick = {
+                        val ids = targetNotes.map { it.id }
+                        val relatedMsgIds = targetNotes.mapNotNull { it.relatedMessageId }.distinct()
+                        showBatchDeleteNotesConfirm = false
+                        selectedNoteIds = emptySet()
+                        scope.launch {
+                            withContext(Dispatchers.IO) {
+                                db.withTransaction {
+                                    db.noteDao().deleteByIds(ids)
+                                    if (relatedMsgIds.isNotEmpty()) {
+                                        db.tagDao().deleteCrossRefsByMessageIds(relatedMsgIds)
+                                    }
+                                }
+                                runCatching { com.phantom.checker.widget.NotesWidgetProvider.updateAllIfChanged(appCtx) }
+                                runCatching { com.phantom.checker.widget.QuickNoteWidgetProvider.refreshNow(appCtx) }
+                                runCatching { com.phantom.checker.service.StatsForegroundService.startOrRefresh(appCtx) }
+                            }
+                            onShowMessage(resCtx.getString(R.string.batch_notes_deleted_toast, ids.size))
+                        }
+                    }
+                ) { Text(stringResource(R.string.common_confirm_delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBatchDeleteNotesConfirm = false }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            }
+        )
+    }
+
+    if (showBatchColorNotesDialog && selectedNoteIds.isNotEmpty()) {
+        val batchColorOptions = listOf<Pair<String?, String>>(
+            null to stringResource(R.string.common_default),
+            "#EF5350" to stringResource(R.string.color_red),
+            "#FFA726" to stringResource(R.string.color_orange),
+            "#66BB6A" to stringResource(R.string.color_green),
+            "#42A5F5" to stringResource(R.string.color_blue),
+            "#AB47BC" to stringResource(R.string.color_purple)
+        )
+        AlertDialog(
+            onDismissRequest = { showBatchColorNotesDialog = false },
+            title = { Text(stringResource(R.string.batch_color_notes_title, selectedNoteIds.size)) },
+            text = {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    batchColorOptions.forEach { (hex, label) ->
+                        FilterChip(
+                            selected = false,
+                            onClick = {
+                                val ids = selectedNoteIds.toList()
+                                showBatchColorNotesDialog = false
+                                selectedNoteIds = emptySet()
+                                scope.launch {
+                                    withContext(Dispatchers.IO) {
+                                        db.withTransaction {
+                                            db.noteDao().setColorByIds(ids, hex, System.currentTimeMillis())
+                                        }
+                                        runCatching { com.phantom.checker.widget.NotesWidgetProvider.updateAllIfChanged(appCtx) }
+                                        runCatching { com.phantom.checker.widget.QuickNoteWidgetProvider.refreshNow(appCtx) }
+                                    }
+                                    onShowMessage(resCtx.getString(R.string.batch_notes_color_updated_toast, ids.size))
+                                }
+                            },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showBatchColorNotesDialog = false }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            }
+        )
+    }
+
+    if (showBatchTagNotesDialog && selectedNoteIds.isNotEmpty()) {
+        LaunchedEffect(showBatchTagNotesDialog) {
+            batchTagOptions = withContext(Dispatchers.IO) { db.tagDao().all() }
+        }
+        AlertDialog(
+            onDismissRequest = { showBatchTagNotesDialog = false },
+            title = { Text(stringResource(R.string.batch_tag_notes_title, selectedNoteIds.size)) },
+            text = {
+                if (batchTagOptions.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.batch_tag_notes_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        batchTagOptions.forEach { tag ->
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    val targets = notes.filter { it.id in selectedNoteIds }
+                                    showBatchTagNotesDialog = false
+                                    selectedNoteIds = emptySet()
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) {
+                                            val now = System.currentTimeMillis()
+                                            db.withTransaction {
+                                                val refs = targets.mapNotNull { n ->
+                                                    n.relatedMessageId?.let { mid ->
+                                                        com.phantom.checker.data.MessageTagCrossRef(
+                                                            messageId = mid,
+                                                            tagId = tag.id
+                                                        )
+                                                    }
+                                                }
+                                                if (refs.isNotEmpty()) {
+                                                    db.tagDao().addTagsToMessageBatch(refs)
+                                                }
+                                                val marker = "#${tag.name}"
+                                                targets.filter { it.relatedMessageId == null }.forEach { n ->
+                                                    if (!n.content.contains(marker)) {
+                                                        db.noteDao().update(
+                                                            n.copy(
+                                                                content = "${n.content.trimEnd()} $marker",
+                                                                updatedAt = now
+                                                            )
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            runCatching { com.phantom.checker.widget.NotesWidgetProvider.updateAllIfChanged(appCtx) }
+                                            runCatching { com.phantom.checker.widget.QuickNoteWidgetProvider.refreshNow(appCtx) }
+                                        }
+                                        onShowMessage(resCtx.getString(R.string.batch_notes_tagged_toast, targets.size, tag.name))
+                                    }
+                                },
+                                label = { Text(tag.name) }
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showBatchTagNotesDialog = false }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            }
+        )
+    }
+
+    if (showBatchDeleteTodosConfirm && selectedTodoIds.isNotEmpty()) {
+        val targetCount = selectedTodoIds.size
+        AlertDialog(
+            onDismissRequest = { showBatchDeleteTodosConfirm = false },
+            title = { Text(stringResource(R.string.batch_delete_todos_title, targetCount)) },
+            text = { Text(stringResource(R.string.batch_delete_todos_msg, targetCount)) },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    onClick = {
+                        val ids = selectedTodoIds.toList()
+                        showBatchDeleteTodosConfirm = false
+                        selectedTodoIds = emptySet()
+                        scope.launch {
+                            ids.forEach { id -> ReminderScheduler.cancelTodo(appCtx, id) }
+                            withContext(Dispatchers.IO) {
+                                db.withTransaction {
+                                    db.todoDao().deleteByIds(ids)
+                                }
+                                runCatching { com.phantom.checker.widget.ReminderWidgetProvider.updateAllIfChanged(appCtx) }
+                                runCatching { com.phantom.checker.widget.TodoTodayWidgetProvider.refreshNow(appCtx) }
+                                runCatching { com.phantom.checker.service.StatsForegroundService.startOrRefresh(appCtx) }
+                            }
+                            onShowMessage(resCtx.getString(R.string.batch_todos_deleted_toast, ids.size))
+                        }
+                    }
+                ) { Text(stringResource(R.string.common_confirm_delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBatchDeleteTodosConfirm = false }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            }
+        )
+    }
 
     LaunchedEffect(initialQuickNewNote) {
         if (initialQuickNewNote) {
@@ -1012,6 +1310,140 @@ internal fun NotesTab(
                             }
                         }
                         Spacer(Modifier.height(8.dp))
+                        if (selectedTodoIds.isNotEmpty()) {
+                            val selectedTodos = todos.filter { it.id in selectedTodoIds }
+                            val allTodosDone = selectedTodos.isNotEmpty() && selectedTodos.all { it.isDone }
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 8.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.batch_selected_count, selectedTodoIds.size),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            TextButton(
+                                                onClick = {
+                                                    val allSelectable = filteredTodos.take(maxBatchSelection).mapTo(LinkedHashSet()) { it.id }
+                                                    selectedTodoIds = if (selectedTodoIds.size == allSelectable.size && selectedTodoIds.containsAll(allSelectable)) {
+                                                        emptySet()
+                                                    } else {
+                                                        allSelectable
+                                                    }
+                                                }
+                                            ) {
+                                                Text(stringResource(R.string.batch_select_all), style = MaterialTheme.typography.labelSmall)
+                                            }
+                                            TextButton(onClick = { selectedTodoIds = emptySet() }) {
+                                                Text(stringResource(R.string.common_cancel), style = MaterialTheme.typography.labelSmall)
+                                            }
+                                        }
+                                    }
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        FilterChip(
+                                            selected = false,
+                                            onClick = {
+                                                val targets = selectedTodos
+                                                val targetDone = !allTodosDone
+                                                val ids = targets.map { it.id }
+                                                selectedTodoIds = emptySet()
+                                                scope.launch {
+                                                    val nowTs = System.currentTimeMillis()
+                                                    withContext(Dispatchers.IO) {
+                                                        db.withTransaction {
+                                                            db.todoDao().setDoneByIds(ids, targetDone, if (targetDone) nowTs else null)
+                                                        }
+                                                        if (targetDone) {
+                                                            ids.forEach { ReminderScheduler.cancelTodo(appCtx, it) }
+                                                        } else {
+                                                            targets.forEach { t ->
+                                                                if (t.dueAt > nowTs) {
+                                                                    ReminderScheduler.scheduleTodo(appCtx, t.id, t.dueAt)
+                                                                }
+                                                            }
+                                                        }
+                                                        runCatching { com.phantom.checker.widget.ReminderWidgetProvider.updateAllIfChanged(appCtx) }
+                                                        runCatching { com.phantom.checker.widget.TodoTodayWidgetProvider.refreshNow(appCtx) }
+                                                        runCatching { com.phantom.checker.service.StatsForegroundService.startOrRefresh(appCtx) }
+                                                    }
+                                                    onShowMessage(
+                                                        resCtx.getString(
+                                                            if (targetDone) R.string.batch_todos_completed_toast else R.string.batch_todos_reopened_toast,
+                                                            ids.size
+                                                        )
+                                                    )
+                                                }
+                                            },
+                                            label = {
+                                                Text(
+                                                    text = if (allTodosDone) stringResource(R.string.batch_todo_mark_undone) else stringResource(R.string.batch_todo_mark_done),
+                                                    style = MaterialTheme.typography.labelSmall
+                                                )
+                                            }
+                                        )
+                                        FilterChip(
+                                            selected = false,
+                                            onClick = {
+                                                val ids = selectedTodoIds.toList()
+                                                selectedTodoIds = emptySet()
+                                                scope.launch {
+                                                    val nowTs = System.currentTimeMillis()
+                                                    val delta24h = 24L * 60L * 60L * 1000L
+                                                    withContext(Dispatchers.IO) {
+                                                        val updatedList = db.withTransaction {
+                                                            db.todoDao().postponeDueAtByIds(ids, delta24h)
+                                                            db.todoDao().byIds(ids)
+                                                        }
+                                                        updatedList.forEach { t ->
+                                                            if (!t.isDone && t.dueAt > nowTs) {
+                                                                ReminderScheduler.scheduleTodo(appCtx, t.id, t.dueAt)
+                                                            } else {
+                                                                ReminderScheduler.cancelTodo(appCtx, t.id)
+                                                            }
+                                                        }
+                                                        runCatching { com.phantom.checker.widget.ReminderWidgetProvider.updateAllIfChanged(appCtx) }
+                                                        runCatching { com.phantom.checker.widget.TodoTodayWidgetProvider.refreshNow(appCtx) }
+                                                        runCatching { com.phantom.checker.service.StatsForegroundService.startOrRefresh(appCtx) }
+                                                    }
+                                                    onShowMessage(resCtx.getString(R.string.batch_todos_postponed_toast, ids.size))
+                                                }
+                                            },
+                                            label = {
+                                                Text(stringResource(R.string.batch_todo_postpone_1d), style = MaterialTheme.typography.labelSmall)
+                                            }
+                                        )
+                                        FilterChip(
+                                            selected = false,
+                                            onClick = { showBatchDeleteTodosConfirm = true },
+                                            label = {
+                                                Text(
+                                                    text = stringResource(R.string.common_delete),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.error
+                                                )
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         Column(
                             modifier = Modifier
                                 .weight(1f, fill = false)
@@ -1028,6 +1460,7 @@ internal fun NotesTab(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             } else {
+                                val todoSelectionMode = selectedTodoIds.isNotEmpty()
                                 var rowIndex = 0
                                 primaryFilteredTodos.forEach { todo ->
                                     if (rowIndex++ > 0) {
@@ -1042,7 +1475,14 @@ internal fun NotesTab(
                                         onEdit = onEditTodo,
                                         onDelete = onDeleteTodo,
                                         onComplete = onCompleteTodo,
-                                        onOpenMessageDetail = onOpenMessageDetail
+                                        onOpenMessageDetail = onOpenMessageDetail,
+                                        selectionMode = todoSelectionMode,
+                                        isSelected = todo.id in selectedTodoIds,
+                                        onToggleSelect = { toggleTodoSelection(todo.id) },
+                                        onEnterSelection = {
+                                            selectedNoteIds = emptySet()
+                                            toggleTodoSelection(todo.id)
+                                        }
                                     )
                                 }
                                 if (systemScheduleTodos.isNotEmpty()) {
@@ -1098,7 +1538,14 @@ internal fun NotesTab(
                                                     onEdit = onEditTodo,
                                                     onDelete = onDeleteTodo,
                                                     onComplete = onCompleteTodo,
-                                                    onOpenMessageDetail = onOpenMessageDetail
+                                                    onOpenMessageDetail = onOpenMessageDetail,
+                                                    selectionMode = todoSelectionMode,
+                                                    isSelected = todo.id in selectedTodoIds,
+                                                    onToggleSelect = { toggleTodoSelection(todo.id) },
+                                                    onEnterSelection = {
+                                                        selectedNoteIds = emptySet()
+                                                        toggleTodoSelection(todo.id)
+                                                    }
                                                 )
                                             }
                                         }
@@ -1186,6 +1633,118 @@ internal fun NotesTab(
                 }
             }
 
+            LaunchedEffect(noteLayout) {
+                if (noteLayout != PhantomPrefs.NoteCardLayoutMode.LIST && selectedNoteIds.isNotEmpty()) {
+                    selectedNoteIds = emptySet()
+                }
+            }
+
+            if (noteLayout == PhantomPrefs.NoteCardLayoutMode.LIST && selectedNoteIds.isNotEmpty()) {
+                val selectedNotes = notes.filter { it.id in selectedNoteIds }
+                val allNotesPinned = selectedNotes.isNotEmpty() && selectedNotes.all { it.pinned }
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(R.string.batch_selected_count, selectedNoteIds.size),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TextButton(
+                                    onClick = {
+                                        val allSelectable = notes.take(maxBatchSelection).mapTo(LinkedHashSet()) { it.id }
+                                        selectedNoteIds = if (selectedNoteIds.size == allSelectable.size && selectedNoteIds.containsAll(allSelectable)) {
+                                            emptySet()
+                                        } else {
+                                            allSelectable
+                                        }
+                                    }
+                                ) {
+                                    Text(stringResource(R.string.batch_select_all), style = MaterialTheme.typography.labelMedium)
+                                }
+                                TextButton(onClick = { selectedNoteIds = emptySet() }) {
+                                    Text(stringResource(R.string.common_cancel), style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    val ids = selectedNoteIds.toList()
+                                    val targetPin = !allNotesPinned
+                                    selectedNoteIds = emptySet()
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) {
+                                            db.withTransaction {
+                                                db.noteDao().setPinnedByIds(ids, targetPin, System.currentTimeMillis())
+                                            }
+                                            runCatching { com.phantom.checker.widget.NotesWidgetProvider.updateAllIfChanged(appCtx) }
+                                            runCatching { com.phantom.checker.widget.QuickNoteWidgetProvider.refreshNow(appCtx) }
+                                        }
+                                        onShowMessage(
+                                            resCtx.getString(
+                                                if (targetPin) R.string.batch_notes_pinned_toast else R.string.batch_notes_unpinned_toast,
+                                                ids.size
+                                            )
+                                        )
+                                    }
+                                },
+                                label = {
+                                    Text(
+                                        text = if (allNotesPinned) stringResource(R.string.common_unpin) else stringResource(R.string.common_pin),
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
+                            )
+                            FilterChip(
+                                selected = false,
+                                onClick = { showBatchColorNotesDialog = true },
+                                label = {
+                                    Text(stringResource(R.string.batch_note_color), style = MaterialTheme.typography.labelSmall)
+                                }
+                            )
+                            FilterChip(
+                                selected = false,
+                                onClick = { showBatchTagNotesDialog = true },
+                                label = {
+                                    Text(stringResource(R.string.batch_note_tag), style = MaterialTheme.typography.labelSmall)
+                                }
+                            )
+                            FilterChip(
+                                selected = false,
+                                onClick = { showBatchDeleteNotesConfirm = true },
+                                label = {
+                                    Text(
+                                        text = stringResource(R.string.common_delete),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
             Spacer(Modifier.height(if (noteLayout == PhantomPrefs.NoteCardLayoutMode.CENTER) 4.dp else 8.dp))
 
             // 3. 記事內容：依排列模式（一般條列 / 往下露頂部 / 中央堆疊）填滿剩餘高度；
@@ -1200,6 +1759,7 @@ internal fun NotesTab(
                 } else {
                     when (noteLayout) {
                         PhantomPrefs.NoteCardLayoutMode.LIST -> {
+                            val noteSelectionMode = selectedNoteIds.isNotEmpty()
                             LazyColumn(
                                 modifier = Modifier.fillMaxSize(),
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1214,7 +1774,14 @@ internal fun NotesTab(
                                         onEdit = onEditNote,
                                         onDelete = onDeleteNote,
                                         onTogglePin = onTogglePinNote,
-                                        onAutoNoteLongPress = onAutoNoteLongPress
+                                        onAutoNoteLongPress = onAutoNoteLongPress,
+                                        selectionMode = noteSelectionMode,
+                                        isSelected = note.id in selectedNoteIds,
+                                        onToggleSelect = { toggleNoteSelection(note.id) },
+                                        onEnterSelection = {
+                                            selectedTodoIds = emptySet()
+                                            toggleNoteSelection(note.id)
+                                        }
                                     )
                                   }
                                 }
