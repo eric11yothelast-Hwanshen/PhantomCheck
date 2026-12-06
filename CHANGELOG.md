@@ -3,6 +3,38 @@
 本專案遵循 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/) 格式，並採用語意化版本控制。
 This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses Semantic Versioning.
 
+## [6.1.0] - 2026-12-06
+
+> **測試版（pre-release）**：本版為 v6.1.0 測試版，僅供實機驗收，尚未升格為正式版；`releases/latest` 仍指向 v6.0.3。實測通過後於同一 tag 取消 pre-release 升格，不另打 tag。
+> **Beta notice**: this is a pre-release for device verification only; `releases/latest` still points at v6.0.3 until the release is promoted on the same tag.
+
+- **Tag 範圍**：[`v6.0.3...v6.1.0`](https://github.com/eric11yothelast-Hwanshen/PhantomCheck/compare/v6.0.3...v6.1.0)（`versionCode = 75`、`versionName = "6.1.0"`；桌面端 `desktopVersion = "0.13.4"`）
+- **發佈資產**：簽章 `app-release.apk`、`PhantomCheckDesktop-0.13.4-setup.exe`，並附 `.sha256` 校驗檔。
+- **Tag Compare**: `versionCode = 75`, `versionName = "6.1.0"`, Desktop `desktopVersion = "0.13.4"`.
+- **Release Assets**: signed `app-release.apk` and `PhantomCheckDesktop-0.13.4-setup.exe`, plus `.sha256` checksums.
+
+### 修復（手機）
+- **排程任務結果必定寫入主動訊息聊天室（#686）**：`deliverProactiveMessage` 新增 `alwaysWriteToChat` 參數，排程任務執行後不再被每日推送上限或勿擾時段攔截，結果一律寫入主動訊息聊天室，上限與勿擾只跳過通知發送與每日計數；排程表每列新增「查看結果」直達聊天室、結果訊息附「立即執行」重跑按鈕；milestone key 以任務、日期與執行分鐘組成，同日重跑不再被十分鐘內容雜湊去重誤擋；寫入失敗以 logcat 告警不靜默。
+- **健康數據多來源重複計算修復（#687）**：Health Connect 趨勢查詢支援 `dataOriginFilter`，新增「健康數據來源」設定（列舉近三十日實際寫入來源，可選自動或指定 App，手機內建感測器以動態 SPN 識別而非硬編碼）；統計圖表移除 8000 步強制下限，改動態最大值與最小可視高度，小值日不再被壓成空白；總結卡、桌面小工具、晨間快照與健康觀察共用同一來源過濾結果，各入口數字一致；未授權或無 Health Connect 機型誠實降級。
+
+### 新增（手機）
+- **記事／待辦多選批次管理（#688）**：記事清單與待辦區長按進入多選模式（CENTER 堆疊不受影響），支援批次刪除（二次確認並於事務內清理關聯）、置頂、換色、加標籤、批次完成／取消完成與延後 24 小時（自動重排提醒），單批上限 100；批次完成後差異刷新記事、快速記事、今日待辦與提醒小工具。
+- **AI 助手強化（#689）**：回覆氣泡新增複製／重新生成／引用續問操作列；零 token 追問建議 chips（可於設定關閉）；會話抽屜本機關鍵字搜尋；對話匯出 Markdown；常用指令個人化排序。所有新增 prompt 組裝點皆套用 `sanitizeForPrompt`，額度與節流分級零回退。
+
+### 變更（介面）
+- **底部分頁列水滴氣泡縮小（#690）**：選中氣泡高度 44dp→38dp（精簡模式 36dp→31dp）、水平內縮 16dp→22dp、最小寬度 32dp，整體視覺約縮小 15%；液態變形、彈簧動畫、拖曳與點擊行為零改動。
+
+### 優化（雙端）
+- **雙端健檢與拓展（#691）**：桌面端記事／待辦變更改為事件驅動即時同步（零新增輪詢）、聊天室訊息支援複製 Markdown；手機端熱路徑常數化日期 formatter 與正則、背景工作與 Flow 收集去重，避免重複建構與洩漏；多廠牌保活與無 GMS 降級行為逐項確認。
+
+### English
+- **Fixed (Android) — Scheduled task results always reach the proactive chatroom (#686)**: `deliverProactiveMessage` gained an `alwaysWriteToChat` flag so scheduled-task output is written to the proactive chatroom even when the daily push cap is spent or Do-Not-Disturb is active; the cap and DND now only skip the notification and its counting. Each schedule row has a "view result" action into the chatroom and result messages carry a "run now" button; milestone keys combine task, day and run minute so same-day re-runs are no longer swallowed by the 10-minute content-hash dedupe; failed writes are logged instead of failing silently.
+- **Fixed (Android) — Health Connect multi-source double counting (#687)**: trend queries support `dataOriginFilter`, with a new "health data source" setting that lists the origins actually writing in the last 30 days (automatic or a pinned app, on-device sensor detected dynamically via SPN instead of hard-coding); the stats chart drops the hard 8,000-step floor in favour of a dynamic maximum with a minimum visible height so low-step days stay readable; summary cards, the desktop widget, the morning snapshot and health observation all read the same filtered path, and unsupported or unauthorised devices degrade honestly.
+- **Added (Android) — Batch management for notes and to-dos (#688)**: long-press enters multi-select in the notes list and to-do section (CENTER stack untouched), supporting batch delete with confirmation and transactional relation cleanup, pin, recolour, tag, complete/uncomplete and +24h snooze with reminder rescheduling, capped at 100 items per batch; widgets refresh differentially afterwards.
+- **Added (Android) — AI assistant enhancements (#689)**: reply-bubble action row with copy, regenerate and quote-follow-up; zero-token follow-up suggestion chips that can be disabled; local keyword search in the session drawer; Markdown conversation export; personalised ordering of frequent commands. Every new prompt assembly point applies `sanitizeForPrompt`, and quota/throttling tiers are unchanged.
+- **Changed (UI) — Smaller navigation droplet (#690)**: the selected-tab droplet is 38dp tall (31dp compact) with a 22dp horizontal inset and 32dp minimum width, roughly 15% smaller overall, while the liquid stretch, spring animation, drag and tap behaviour are untouched.
+- **Improved (cross-device) — Dual-end health check (#691)**: desktop note/todo changes now sync event-driven with no added polling and desktop chat can copy Markdown; hot paths on the phone reuse constant date formatters and regexes, and background work and Flow collection were de-duplicated; multi-vendor keep-alive and no-GMS degradation were re-verified.
+
 ## [6.0.3] - 2026-12-02
 
 > **測試版（pre-release）**：本版為 v6.0.3 測試版，僅供實機驗收，尚未升格為正式版；`releases/latest` 仍指向 v6.0.0。實測通過後於同一 tag 取消 pre-release 升格，不另打 tag。

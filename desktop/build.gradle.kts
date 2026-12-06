@@ -6,7 +6,7 @@ plugins {
     id("org.jetbrains.compose")
 }
 
-val desktopVersion = "0.13.3"
+val desktopVersion = "0.13.4"
 
 group = "com.phantom.checker.desktop"
 version = desktopVersion

@@ -51,6 +51,16 @@ Before use, please read the [Privacy Policy (PRIVACY.md)](PRIVACY.md) and [Discl
 
 For the complete changelog, see [CHANGELOG.md](CHANGELOG.md).
 
+### v6.1.0 Release Highlights (versionCode 75, Desktop 0.13.4, 2026-12-06)
+
+- **Scheduled Results Always Reach the Proactive Chatroom (#686)**: scheduled-task output is now written into the proactive chatroom even when the daily push cap is spent or Do-Not-Disturb is active — the cap and DND only gate notifications. Each schedule row gains a "view result" shortcut and result messages carry a "run now" action, with milestone keys preventing same-day re-runs from being de-duplicated away.
+- **Health Connect Multi-Source Fix (#687)**: a new "health data source" setting lists the origins that actually wrote data in the last 30 days and lets you keep it automatic or pin one app; trend queries pass `dataOriginFilter`, the on-device sensor is detected dynamically instead of hard-coding SPN, and the stats chart drops the hard 8,000-step floor so low-step days stay visible. Summary cards, the widget, the morning snapshot and health observation share one filtered path.
+- **Batch Notes & To-dos (#688)**: long-press multi-select with batch delete (confirmed), pin, recolour, tag, complete/uncomplete and +24h snooze, capped at 100 items, with widgets refreshed differentially and reminders rescheduled.
+- **AI Assistant Upgrades (#689)**: reply actions (copy / regenerate / quote follow-up), zero-token follow-up suggestion chips (switchable off), local keyword search in the session drawer, Markdown conversation export and personalised command ordering — all new prompt assembly points apply `sanitizeForPrompt`.
+- **Smaller Navigation Droplet (#690)**: the selected-tab droplet shrinks about 15% (38dp tall, 22dp inset, 32dp minimum width) with the liquid stretch, spring, drag and tap behaviour untouched.
+- **Dual-End Health Check (#691)**: desktop note/todo changes sync event-driven with no added polling, desktop chat can copy Markdown, and hot-path formatters/regexes are constant and reused on the phone.
+- **中文摘要**：排程任務結果必定寫入主動訊息聊天室（上限與勿擾只攔通知），排程表新增「查看結果」與「立即執行」；健康數據來源選擇器修正多來源重複計算與圖表標準化；記事／待辦多選批次管理（上限 100）；AI 助手加入回覆動作列、追問建議、會話搜尋、對話匯出與常用指令排序；底部分頁水滴氣泡縮小約 15%；桌面端記事／待辦事件驅動即時同步、聊天室可複製 Markdown。本版 `versionCode` 75、`versionName` 6.1.0、桌面端 `0.13.4`，為測試版（pre-release）。
+
 ### v6.0.3 Release Highlights (versionCode 74, Desktop 0.13.3, 2026-12-02)
 
 - **Compact LIST Bento Row (#680)**: the home 2×2 Bento summary (~184dp) is now a single row of four compact cards (~70dp), handing back ~114dp of message-list viewport; cards use a 64dp minimum height, 16dp corners and a 22dp icon container, automatically fall back to a two-row `FlowRow` below 360dp width or at fontScale ≥ 1.3, and keep the previous subtitle meaning inside `contentDescription`.
