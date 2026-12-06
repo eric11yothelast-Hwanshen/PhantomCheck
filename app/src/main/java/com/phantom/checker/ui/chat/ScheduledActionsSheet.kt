@@ -120,7 +120,7 @@ internal fun ScheduledActionConfirmCard(
             )
             OutlinedTextField(
                 value = prompt,
-                onValueChange = { prompt = it.take(500) },
+                onValueChange = { prompt = it.take(ScheduledActionEngine.MAX_PROMPT_LENGTH) },
                 label = { Text(stringResource(R.string.scheduled_field_prompt)) },
                 minLines = 2,
                 maxLines = 4,
@@ -511,7 +511,7 @@ private fun ScheduledActionEditorDialog(
                 )
                 OutlinedTextField(
                     value = prompt,
-                    onValueChange = { prompt = it.take(500) },
+                    onValueChange = { prompt = it.take(ScheduledActionEngine.MAX_PROMPT_LENGTH) },
                     label = { Text(stringResource(R.string.scheduled_field_prompt)) },
                     minLines = 2,
                     maxLines = 4,

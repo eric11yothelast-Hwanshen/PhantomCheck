@@ -3370,6 +3370,14 @@
     <string name="scheduled_parse_confirm_reply">已為你解析排程內容，請在下方確認卡核對或微調後點擊「確認建立」。</string>
     <string name="scheduled_parse_failed_reply">無法解析此排程的時間或任務內容，請明確說明週期與時間（例如「每天早上 8 點給我科技新聞摘要」）。</string>
     <string name="scheduled_action_exec_failed_body">排程任務「%1$s」本次執行失敗（%2$s），已保留供下次重試。</string>
+    <string name="scheduled_mode_grounded">🌐 聯網模式</string>
+    <string name="scheduled_mode_grounded_with_sources">🌐 聯網模式 · %1$s</string>
+    <string name="scheduled_mode_local_with_reason">📴 本機模式（%1$s）</string>
+    <string name="scheduled_digest_mode_grounded">[🌐 聯網] </string>
+    <string name="scheduled_digest_mode_local">[📴 本機] </string>
+    <string name="scheduled_offline_reason_action_disabled">此排程已關閉聯網</string>
+    <string name="scheduled_offline_reason_global_disabled">排程全域聯網已關閉</string>
+    <string name="scheduled_offline_reason_token_saver">省 token 模式已開啟</string>
     <string name="scheduled_reply_channel_name">排程回覆</string>
     <string name="scheduled_reply_btn">排程傳送</string>
     <string name="scheduled_reply_dialog_title">排程傳送回覆</string>

@@ -45,6 +45,7 @@ import java.util.concurrent.TimeUnit
 object ScheduledActionEngine {
     private const val TAG = "ScheduledActions"
     const val MAX_ACTIONS = 10
+    const val MAX_PROMPT_LENGTH = 2000
     const val ACTION_FIRE = "com.phantom.checker.ACTION_SCHEDULED_ACTION_FIRE"
     const val EXTRA_ACTION_ID = "extra_scheduled_action_id"
     private const val SWEEP_WORK_NAME = "phantom_scheduled_actions_sweep_6h"
@@ -295,7 +296,7 @@ object ScheduledActionEngine {
         }
         val entity = ScheduledActionEntity(
             title = draft.title.trim().take(48).ifBlank { draft.prompt.trim().take(28) },
-            prompt = draft.prompt.trim().take(500),
+            prompt = draft.prompt.trim().take(MAX_PROMPT_LENGTH),
             cadence = draft.cadence,
             scheduledAt = draft.scheduledAt,
             nextRunAt = nextRun,
@@ -321,7 +322,7 @@ object ScheduledActionEngine {
         }
         val saved = updated.copy(
             title = updated.title.trim().take(48).ifBlank { updated.prompt.trim().take(28) },
-            prompt = updated.prompt.trim().take(500),
+            prompt = updated.prompt.trim().take(MAX_PROMPT_LENGTH),
             nextRunAt = nextRun
         )
         AppDatabaseHolder.db(appCtx).scheduledActionDao().update(saved)
@@ -471,10 +472,67 @@ object ScheduledActionEngine {
         )
     }
 
+    internal fun buildGroundedSystemPrompt(
+        assistantName: String,
+        title: String,
+        isZhTw: Boolean
+    ): String {
+        val safeAssistant = AiClient.sanitizeForPrompt(assistantName).trim().ifBlank { "Phantom" }
+        val safeTitle = AiClient.sanitizeForPrompt(title).trim()
+        return if (isZhTw) {
+            "你是「$safeAssistant」，正在執行使用者排程任務「$safeTitle」。請先直接回答使用者任務的問題本體，結合即時聯網搜尋結果與必要本機摘要，以精簡繁體中文回覆（≤500字），附關鍵事實與來源。"
+        } else {
+            "You are \"$safeAssistant\" running scheduled action \"$safeTitle\". Answer the core question of the user's task directly using live grounded search results and relevant local context concisely (<=380 words) with key facts and sources."
+        }
+    }
+
+    internal fun buildLocalSystemPrompt(
+        assistantName: String,
+        title: String,
+        offlineDirective: String,
+        isZhTw: Boolean
+    ): String {
+        val safeAssistant = AiClient.sanitizeForPrompt(assistantName).trim().ifBlank { "Phantom" }
+        val safeTitle = AiClient.sanitizeForPrompt(title).trim()
+        val safeDirective = AiClient.sanitizeForPrompt(offlineDirective).trim()
+        return if (isZhTw) {
+            "你是「$safeAssistant」，正在執行使用者排程任務「$safeTitle」。先直接回答使用者任務的問題本體，本機資料僅為輔助；與任務無關的建議不要寫。$safeDirective"
+        } else {
+            "You are \"$safeAssistant\" running scheduled action \"$safeTitle\". First answer the core question of the user's scheduled task directly; treat local data strictly as supplementary context and omit unrelated suggestions. $safeDirective"
+        }
+    }
+
+    internal fun formatGroundedResultMessage(
+        title: String,
+        body: String,
+        sources: List<String>,
+        modeLineNoSources: String,
+        modeLineWithSources: (String) -> String
+    ): String {
+        val cleanedSources = sources.map { it.trim() }.filter { it.isNotBlank() }.take(3)
+        val modeLine = if (cleanedSources.isNotEmpty()) {
+            modeLineWithSources(cleanedSources.joinToString(" · "))
+        } else {
+            modeLineNoSources
+        }
+        return "**🗓️ $title**\n${body.trim()}\n\n$modeLine"
+    }
+
+    internal fun formatLocalResultMessage(
+        title: String,
+        body: String,
+        modeLine: String
+    ): String = "**🗓️ $title**\n${body.trim()}\n\n$modeLine"
+
+    internal fun formatResultDigest(modePrefix: String, body: String): String {
+        val flat = body.replace("**", "").replace("\n", " ").trim()
+        return (modePrefix + flat).take(120)
+    }
+
     /**
      * 實際執行一筆排程任務：
      * - 聯網：全域開關 + 單筆開關均開啟且非省 token 模式 → 走 AiClient.runGroundedQuery（複用 #389/#447/#455）。
-     * - 離線／關閉聯網／省 token 降級：僅以本機資料誠實作答，絕不假裝有網。
+     * - 離線／關閉聯網／省 token 降級：僅以本機資料誠實作答，絕不假裝有網，並於結果尾端明確標示「📴 本機模式（原因）」。
      * - Fail-open（#597 精神）：AI 故障時寫入可重試提示至主動聊天室，不靜默吞任務。
      */
     suspend fun executeAction(ctx: Context, actionId: Long): Boolean = withContext(Dispatchers.IO) {
@@ -486,79 +544,91 @@ object ScheduledActionEngine {
 
         val now = System.currentTimeMillis()
         val tokenSaver = PhantomPrefs.isTokenSaverEnabled(appCtx)
-        val allowNetwork = action.useNetwork &&
-            PhantomPrefs.isScheduledActionsNetworkEnabled(appCtx) &&
-            !tokenSaver
+        val globalNetworkEnabled = PhantomPrefs.isScheduledActionsNetworkEnabled(appCtx)
+        val allowNetwork = action.useNetwork && globalNetworkEnabled && !tokenSaver
         val assistantName = PhantomPrefs.getAssistantName(appCtx)
+        val isZhTw = AiClient.isZhTwLocale()
 
         val localContext = buildLocalContextSnippet(db, now)
+        val safePrompt = AiClient.sanitizeForPrompt(action.prompt).trim()
+        val safeLocalContext = AiClient.sanitizeForPrompt(localContext).trim()
         var resultText: String? = null
         var failureNote: String? = null
+        var usedGrounded = false
 
         if (allowNetwork) {
-            val sysPrompt = if (AiClient.isZhTwLocale()) {
-                "你是「$assistantName」，正在執行使用者排程任務「${action.title}」。請結合即時聯網搜尋結果與必要本機摘要，以精簡繁體中文回覆（≤280字），附關鍵事實與來源。"
-            } else {
-                "You are \"$assistantName\" running scheduled action \"${action.title}\". Use live grounded search results and relevant local context to respond concisely (<=220 words) with key facts."
-            }
+            val sysPrompt = buildGroundedSystemPrompt(assistantName, action.title, isZhTw)
             val grounded = AiClient.runGroundedQuery(
                 context = appCtx,
                 systemPrompt = sysPrompt,
-                userQuery = action.prompt,
-                maxTokens = 360,
+                userQuery = safePrompt,
+                maxTokens = 600,
                 purpose = AiPurpose.PROACTIVE
             )
             grounded.onSuccess { res ->
-                val srcLine = if (res.sources.isNotEmpty()) {
-                    "\n\n" + res.sources.take(3).joinToString(" · ")
-                } else ""
-                resultText = "**🗓️ ${action.title}**\n${res.text.trim()}$srcLine"
+                usedGrounded = true
+                resultText = formatGroundedResultMessage(
+                    title = action.title,
+                    body = res.text,
+                    sources = res.sources,
+                    modeLineNoSources = com.phantom.checker.PhantomApplication.str(R.string.scheduled_mode_grounded),
+                    modeLineWithSources = { joined ->
+                        com.phantom.checker.PhantomApplication.str(R.string.scheduled_mode_grounded_with_sources, joined)
+                    }
+                )
             }.onFailure { err ->
-                failureNote = err.message ?: err.javaClass.simpleName
+                failureNote = err.message?.trim()?.take(80)?.ifBlank { err.javaClass.simpleName }
+                    ?: err.javaClass.simpleName
                 Log.w(TAG, "Grounded query failed for action=$actionId: $failureNote")
             }
         }
 
         if (resultText == null) {
-            val offlineDirective = if (!action.useNetwork || !PhantomPrefs.isScheduledActionsNetworkEnabled(appCtx)) {
-                if (AiClient.isZhTwLocale()) {
+            val offlineReason = when {
+                !action.useNetwork -> com.phantom.checker.PhantomApplication.str(R.string.scheduled_offline_reason_action_disabled)
+                !globalNetworkEnabled -> com.phantom.checker.PhantomApplication.str(R.string.scheduled_offline_reason_global_disabled)
+                tokenSaver -> com.phantom.checker.PhantomApplication.str(R.string.scheduled_offline_reason_token_saver)
+                else -> failureNote ?: com.phantom.checker.PhantomApplication.str(R.string.common_unknown_error)
+            }
+            val offlineDirective = if (!action.useNetwork || !globalNetworkEnabled) {
+                if (isZhTw) {
                     "（目前排程聯網已關閉，僅能依據下方本機資料誠實作答，不可編造或假裝已聯網查詢即時新聞／天氣。）"
                 } else {
                     "(Network access is disabled for scheduled actions. Answer honestly using only the local context below; do not fabricate live web info.)"
                 }
             } else if (tokenSaver) {
-                if (AiClient.isZhTwLocale()) {
+                if (isZhTw) {
                     "（目前為省 token 降級模式，請以精簡重點回答，不進行聯網搜尋。）"
                 } else {
                     "(Token Saver downgrade mode active: reply concisely without web search.)"
                 }
             } else {
-                if (AiClient.isZhTwLocale()) {
+                if (isZhTw) {
                     "（聯網暫時不可用，請誠實說明並就本機資料提供可行協助。）"
                 } else {
                     "(Live web search is temporarily unavailable; state this honestly and assist using local data.)"
                 }
             }
-            val sysPrompt = if (AiClient.isZhTwLocale()) {
-                "你是「$assistantName」，正在執行使用者排程任務「${action.title}」。$offlineDirective"
-            } else {
-                "You are \"$assistantName\" running scheduled action \"${action.title}\". $offlineDirective"
-            }
+            val sysPrompt = buildLocalSystemPrompt(assistantName, action.title, offlineDirective, isZhTw)
             val userPrompt = buildString {
-                appendLine(action.prompt)
-                if (localContext.isNotBlank()) {
+                appendLine(safePrompt)
+                if (safeLocalContext.isNotBlank()) {
                     appendLine()
-                    appendLine(localContext)
+                    appendLine(safeLocalContext)
                 }
             }.trim()
             val localReply = AiClient.generateBriefingText(
                 context = appCtx,
                 systemPrompt = sysPrompt,
                 userPrompt = userPrompt,
-                maxTokens = if (tokenSaver) 180 else 300
+                maxTokens = if (tokenSaver) 180 else 420
             )
             if (!localReply.isNullOrBlank()) {
-                resultText = "**🗓️ ${action.title}**\n${localReply.trim()}"
+                val modeLine = com.phantom.checker.PhantomApplication.str(
+                    R.string.scheduled_mode_local_with_reason,
+                    offlineReason
+                )
+                resultText = formatLocalResultMessage(action.title, localReply, modeLine)
             }
         }
 
@@ -601,7 +671,12 @@ object ScheduledActionEngine {
             !succeeded -> now + 30L * 60L * 1000L
             else -> action.nextRunAt
         }
-        val digest = finalBody.replace("**", "").replace("\n", " ").trim().take(120)
+        val modePrefix = if (usedGrounded) {
+            com.phantom.checker.PhantomApplication.str(R.string.scheduled_digest_mode_grounded)
+        } else {
+            com.phantom.checker.PhantomApplication.str(R.string.scheduled_digest_mode_local)
+        }
+        val digest = formatResultDigest(modePrefix, finalBody)
         dao.markRun(
             id = action.id,
             lastRunAt = now,

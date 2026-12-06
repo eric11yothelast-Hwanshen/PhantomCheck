@@ -3370,6 +3370,14 @@
     <string name="scheduled_parse_confirm_reply">I parsed your schedule request. Please review and confirm in the card below to create it.</string>
     <string name="scheduled_parse_failed_reply">I could not parse the schedule time or task details. Please specify a cadence and time, e.g. \"Every day at 08:00 give me a tech news summary\".</string>
     <string name="scheduled_action_exec_failed_body">Scheduled action \"%1$s\" could not complete (%2$s). It remains available for retry.</string>
+    <string name="scheduled_mode_grounded">🌐 Grounded mode</string>
+    <string name="scheduled_mode_grounded_with_sources">🌐 Grounded mode · %1$s</string>
+    <string name="scheduled_mode_local_with_reason">📴 Local mode (%1$s)</string>
+    <string name="scheduled_digest_mode_grounded">[🌐 Web] </string>
+    <string name="scheduled_digest_mode_local">[📴 Local] </string>
+    <string name="scheduled_offline_reason_action_disabled">network disabled for this action</string>
+    <string name="scheduled_offline_reason_global_disabled">global scheduled network disabled</string>
+    <string name="scheduled_offline_reason_token_saver">Token Saver active</string>
     <string name="scheduled_reply_channel_name">Scheduled Replies</string>
     <string name="scheduled_reply_btn">Schedule send</string>
     <string name="scheduled_reply_dialog_title">Schedule Reply</string>
