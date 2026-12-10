@@ -3563,4 +3563,27 @@
     <string name="auto_skip_notif_title">Auto-skipped repeated notification</string>
     <string name="auto_skip_notif_body">\"%1$s · %2$s\" repeated 3+ times with no new memo/todo and will now skip AI analysis to save tokens (message history is still saved).</string>
     <string name="auto_skip_notif_undo_action">Undo</string>
+    <string name="coach_sync_title">Communication Coach sync</string>
+    <string name="coach_sync_open_settings">Configure sync</string>
+    <string name="coach_sync_back">Back</string>
+    <string name="coach_sync_disclosure">When enabled, selected notification previews are sent to your communication-coach server for analysis. Only new messages are synced; this does not read chat history or send replies.</string>
+    <string name="coach_sync_server_url">Server HTTPS URL</string>
+    <string name="coach_sync_https_only">Use the HTTPS URL of your private bot server.</string>
+    <string name="coach_sync_pair_code">12-digit pairing code</string>
+    <string name="coach_sync_get_code">In your private LINE bot chat, send “綁定手機” to get a one-time code.</string>
+    <string name="coach_sync_pair_button">Pair device</string>
+    <string name="coach_sync_disconnect">Disconnect</string>
+    <string name="coach_sync_invalid_url">Enter a valid HTTPS server URL.</string>
+    <string name="coach_sync_invalid_code">Enter the 12-digit pairing code.</string>
+    <string name="coach_sync_paired">Device paired. Only selected sources will sync.</string>
+    <string name="coach_sync_pair_failed">Pairing failed. Check the server URL and code validity.</string>
+    <string name="coach_sync_disconnected">Device disconnected.</string>
+    <string name="coach_sync_unpair_failed">Sync is off, but the server could not revoke this device yet. Retry while online.</string>
+    <string name="coach_sync_enable">Sync selected notifications</string>
+    <string name="coach_sync_enable_description">Turn off to stop sending new notification previews.</string>
+    <string name="coach_sync_sources">Apps and conversations</string>
+    <string name="coach_sync_refresh">Refresh</string>
+    <string name="coach_sync_sources_description">Choose each conversation explicitly. New selections start syncing from now.</string>
+    <string name="coach_sync_no_sources">No conversations have been captured yet.</string>
+    <string name="coach_sync_notification_access">Open notification access settings</string>
 </resources>

@@ -334,6 +334,9 @@ class NotificationCollectorService : NotificationListenerService() {
                     isOwn = isOwnSender
                 )
             )
+            if (com.phantom.checker.util.CoachSyncStore.isEnabled(applicationContext)) {
+                runCatching { CoachSyncScheduler.enqueue(applicationContext) }
+            }
             if (isOwnSender) {
                 return@launch
             }

@@ -399,6 +399,9 @@ interface MessageDao {
     @Query("SELECT * FROM messages WHERE id > :cursor ORDER BY id ASC LIMIT :limit")
     suspend fun afterIdCursor(cursor: Long, limit: Int = 50): List<MessageEntity>
 
+    @Query("SELECT COALESCE(MAX(id), 0) FROM messages")
+    suspend fun maxMessageId(): Long
+
     @Query("SELECT * FROM messages WHERE content LIKE '%' || :q || '%' OR sender LIKE '%' || :q || '%' ORDER BY timestamp DESC LIMIT 200")
     suspend fun search(q: String): List<MessageEntity>
 

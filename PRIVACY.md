@@ -1,15 +1,15 @@
 # 隱私權政策（Privacy Policy）
 
-**最後更新日期**：2026 年 11 月 19 日  
+**最後更新日期**：2026 年 12 月 10 日  
 **適用對象**：幻訊 PhantomCheck（以下稱「本 App」）終端使用者
 
-本文件以白話清楚說明本 App 如何讀取、處理、儲存與保護您的資料。本 App 的核心設計原則為**「資料留在您的手機裡，開發者看不到、也不會收集您的訊息」**。
+本文件以白話清楚說明本 App 如何讀取、處理、儲存與保護您的資料。本 App 預設於本機處理資料；選擇啟用外部服務時，相關資料只會傳送至您自行設定的服務，開發者不會收集您的訊息。
 
 ---
 
 ## 一、我們收集哪些資料？
 
-本 App 僅在您的裝置本機處理以下資訊，用於提供通知管理、防詐分析與統計功能：
+本 App 預設在您的裝置本機處理以下資訊，用於提供通知管理、防詐分析與統計功能。只有在您另外啟用溝通教練同步並選取來源後，所選通知預覽才會傳送到您設定的 Bot 伺服器：
 
 1. **通知內容（透過系統「通知存取權」）**
    - 當您授予 `NotificationListenerService`（通知存取權）後，本 App 會被動接收系統通知廣播，讀取來源 App 名稱／套件名稱、通知標題（寄件者）、內文與時間戳記（含必要之對話識別資訊與通知頭像）。
@@ -28,6 +28,7 @@
 ### 1. 無自家伺服器、無帳號系統、無遙測／分析 SDK
 - 本 App **沒有**開發者自建的後端伺服器，**不需要**註冊或登入任何帳號，也**未嵌入**任何第三方遙測、行為追蹤、廣告或崩潰分析 SDK（如 Firebase Analytics、Crashlytics 等）。
 - 所有攔截到的訊息、過濾規則、記事、待辦事項與統計快取皆儲存於您裝置本機的 SQLite 資料庫（Room）中，**不會回傳給開發者**。
+- 例外僅限您主動設定並啟用的外部功能；例如溝通教練同步只會將您選取來源的**新通知預覽**送至您填入的 HTTPS Bot 伺服器，不會批次上傳本機聊天資料庫。
 
 ### 2. AI 詐騙分析與對話（BYOK：使用者自帶金鑰）
 - 本 App 採用 **BYOK（Bring Your Own Key）** 模式，開發者不代收也不中轉您的 AI 請求。
@@ -74,6 +75,15 @@
   *(**BYOK Direct & Quota-Gated**: Selected group messages are sanitized via `sanitizeForPrompt` and sent directly from your phone to your configured BYOK AI provider (never through developer servers), gated by Token Saver mode and daily AI quotas. Other unselected groups and sensitive memories are never included.)*
 - **本機儲存與隨時關閉**：生成的報告依您的選擇儲存於本機獨立報告檢視（`group_reports`）或記事（`notes`），您可隨時停用或刪除任何目標與報告紀錄。
   *(**On-Device Storage & Instant Control**: Generated reports are stored locally either in the dedicated report viewer (`group_reports`) or in Notes (`notes`) per your choice, and you can disable or delete any target or report at any time.)*
+
+### 選用溝通教練同步／Optional Communication Coach Sync
+
+- **預設關閉、逐一選擇來源**：同步預設關閉。您必須輸入自己 Bot 伺服器的 HTTPS 網址、在 LINE Bot 私聊取得一次性配對碼，並逐一選擇 App 與對話後，才會開始同步；新選來源不會補傳本機舊訊息。
+- **傳送資料與用途**：只會傳送所選來源之新通知預覽，包括 App 名稱、對話識別名稱、寄件者、通知內文、時間戳記及訊息去重識別碼。Android App 不會將本機聊天資料庫批次上傳，也不會自動替您回覆。
+- **接收方與後續處理**：通知預覽會傳到您指定的 Bot 伺服器。若該伺服器依設定呼叫 Gemini 或其他 AI 服務進行分析，資料會依您所部署伺服器及該 AI 服務商的政策處理；伺服器營運者及 AI 服務商的儲存與保留政策不由 PhantomCheck 控制。
+- **安全與控制**：配對權杖以 `EncryptedSharedPreferences` 加密儲存在本機，網路同步要求 HTTPS；您可隨時停止同步。解除裝置連結需要連線至伺服器撤銷權杖；若解除安裝 App，伺服器端的裝置權杖不會自動撤銷。已傳到您 Bot 伺服器的資料須依該伺服器提供的刪除方式管理。
+
+**English**: Sync is disabled by default. You must enter your own bot server's HTTPS URL, pair with a one-time code from your private LINE bot chat, and select apps and conversations individually. Only new notification previews from selected sources are sent (app and conversation labels, sender, preview text, timestamp, and deduplication ID); old local messages are not bulk-uploaded and replies are never sent automatically. Your bot server may forward the data to Gemini or another configured AI provider, whose handling depends on that server and provider's policies. The pairing token is stored using `EncryptedSharedPreferences` and transport requires HTTPS. You can stop sync at any time. Disconnecting requires network access to revoke the server-side token; uninstalling alone does not revoke that token. Data already received by your server must be deleted through that server's controls.
 
 ---
 

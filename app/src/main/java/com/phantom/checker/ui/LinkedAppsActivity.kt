@@ -249,6 +249,18 @@ private fun LinkedAppsScreen(onBack: () -> Unit) {
                     }
                 }
 
+                phantomItem(20, key = "communication_coach_sync") {
+                    PhantomGlassCard(glassState = glassState, cornerRadius = 18.dp, contentPadding = 14.dp) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(stringResource(R.string.coach_sync_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.coach_sync_disclosure), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            OutlinedButton(onClick = {
+                                ctx.startActivity(Intent(ctx, CoachSyncActivity::class.java))
+                            }) { Text(stringResource(R.string.coach_sync_open_settings)) }
+                        }
+                    }
+                }
+
                 // 3. 雲端擴充 BYOK：GitHub
                 phantomItem(2, key = "cloud_github") {
                     PhantomGlassCard(glassState = glassState, cornerRadius = 18.dp, contentPadding = 14.dp) {

@@ -3563,4 +3563,27 @@
     <string name="auto_skip_notif_title">已自動加入不分析白名單</string>
     <string name="auto_skip_notif_body">「%1$s・%2$s」7 天內重複 3 次以上且皆無新記事／待辦，之後將自動跳過 AI 分析以節省 token（訊息歷史仍保留）。</string>
     <string name="auto_skip_notif_undo_action">復原</string>
+    <string name="coach_sync_title">溝通教練同步</string>
+    <string name="coach_sync_open_settings">設定同步</string>
+    <string name="coach_sync_back">返回</string>
+    <string name="coach_sync_disclosure">啟用後，所選來源的通知預覽會傳送到你的溝通教練伺服器進行分析。只同步新訊息，不會讀取聊天歷史，也不會代你傳送回覆。</string>
+    <string name="coach_sync_server_url">伺服器 HTTPS 網址</string>
+    <string name="coach_sync_https_only">請填入私人 Bot 伺服器的 HTTPS 網址。</string>
+    <string name="coach_sync_pair_code">12 位數配對碼</string>
+    <string name="coach_sync_get_code">在 LINE Bot 私聊輸入「綁定手機」取得一次性配對碼。</string>
+    <string name="coach_sync_pair_button">配對裝置</string>
+    <string name="coach_sync_disconnect">解除連結</string>
+    <string name="coach_sync_invalid_url">請輸入有效的 HTTPS 伺服器網址。</string>
+    <string name="coach_sync_invalid_code">請輸入 12 位數配對碼。</string>
+    <string name="coach_sync_paired">裝置已配對，只會同步所選來源。</string>
+    <string name="coach_sync_pair_failed">配對失敗，請檢查伺服器網址與配對碼是否有效。</string>
+    <string name="coach_sync_disconnected">裝置已解除連結。</string>
+    <string name="coach_sync_unpair_failed">同步已停止，但伺服器尚未撤銷此裝置；請連線後再試一次解除連結。</string>
+    <string name="coach_sync_enable">同步所選通知</string>
+    <string name="coach_sync_enable_description">關閉後就會停止傳送新的通知預覽。</string>
+    <string name="coach_sync_sources">App 與對話</string>
+    <string name="coach_sync_refresh">重新整理</string>
+    <string name="coach_sync_sources_description">逐一勾選要同步的對話；新選來源只從現在開始同步。</string>
+    <string name="coach_sync_no_sources">目前尚未擷取到對話。</string>
+    <string name="coach_sync_notification_access">開啟通知存取設定</string>
 </resources>

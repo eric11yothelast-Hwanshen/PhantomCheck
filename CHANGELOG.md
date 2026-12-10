@@ -3,6 +3,14 @@
 本專案遵循 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/) 格式，並採用語意化版本控制。
 This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses Semantic Versioning.
 
+## [Unreleased]
+
+### 新增（跨裝置）
+- **LINE 溝通教練通知同步（#704）**：新增預設關閉的 Android 配對流程，使用一次性配對碼連接使用者自己的 HTTPS Bot 伺服器，逐一選擇 App 與對話，只同步配對後的新通知預覽；裝置權杖以加密偏好設定儲存，背景傳輸支援連線重試，解除連結時撤銷伺服器權杖，且不自動傳送訊息。
+
+### English
+- **LINE communication-coach notification sync (#704)**: adds an opt-in Android pairing flow for the user's own HTTPS bot server, with explicit app and conversation selection and new notification previews only. The device token is stored in encrypted preferences, background uploads retry after connectivity returns, disconnect revokes the server token, and replies are never sent automatically.
+
 ## [6.2.0] - 2026-12-06
 
 > **正式版（stable）**：本版已通過實機驗收，於同一 tag 升格為正式版，未重打 tag、未重新打包；`releases/latest` 指向 v6.2.0。v6.1.0 維持 prerelease 不升格，由本版直接接棒。

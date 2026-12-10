@@ -8,7 +8,7 @@ An intelligent Android anti-scam message management app: intercepts notification
 
 ## Privacy & Disclaimer
 
-This app uses a 100% local storage architecture with no proprietary servers, no account system, and no telemetry tracking. AI analysis and threat-intel lookups connect to third-party services only after you enable and configure them.
+This app stores captured messages locally by default, with no PhantomCheck account system or telemetry tracking. Optional AI analysis, threat-intel lookups, and Communication Coach sync connect to external services only after you enable and configure them. Coach sync sends only notification previews from the apps and conversations you select to your own HTTPS bot server; it does not upload chat history or send replies.
 Before use, please read the [Privacy Policy (PRIVACY.md)](PRIVACY.md) and [Disclaimer (DISCLAIMER.md)](DISCLAIMER.md).
 
 ---
@@ -24,6 +24,7 @@ Before use, please read the [Privacy Policy (PRIVACY.md)](PRIVACY.md) and [Discl
 ## Core Features
 
 - 📩 **Notification Interception & Preview**: Reads notification content in real time via `NotificationListenerService` without opening LINE, Instagram, SMS, or other source apps, preventing "read" receipts.
+- 🤝 **Opt-In Communication Coach Sync**: Pair with your own LINE bot server using a one-time code, explicitly select apps and conversations, and sync only new notification previews over HTTPS. The device token is stored in encrypted preferences; background uploads retry on network recovery and can be stopped or disconnected in the Linked Apps Hub. Chat history is not bulk-uploaded and replies are never sent automatically.
 - 🕵️ **Public Anti-Scam Threat-Intel Pre-Check (Zero-Token)**: Before AI analysis, extracts URLs, short links, and cryptocurrency addresses (BTC/ETH/TRON) and sequentially queries the local 72-hour cache, `fraud.tw` (165 reports), Google Safe Browsing v4, and optional PhishTank / Chainabuse (never sends full message text; hits trigger immediate alerts without consuming daily AI quota).
 - 🛡️ **Multi-Provider AI Scam Analysis, Per-Purpose Routing & Offline Retry Queue**: Supports multiple AI profiles including Mistral, OpenAI, Groq, OpenRouter, Gemini (OpenAI-compatible), and DeepSeek, with per-purpose model assignment (auto-memo follows the message-analysis model) and instant switching/syncing in AI Assistant and Deep Analysis; transient network/server failures automatically enter the offline retry queue (WorkManager retry on reconnect).
 - 🚫 **Smart Notification Deduplication & Filtering**: Automatically filters ongoing notifications, group summaries, and disconnect-replay duplicates; supports same-key deduplication throttling with per-app overrides (`0s = never throttle`; messaging notifications with updated `postTime` record new messages with identical content), keyword filtering (including per-app rules), and an app mute list.

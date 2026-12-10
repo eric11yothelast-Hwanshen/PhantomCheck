@@ -102,6 +102,10 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
         <activity
+            android:name=".ui.CoachSyncActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
             android:name=".ui.PermissionHubActivity"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
